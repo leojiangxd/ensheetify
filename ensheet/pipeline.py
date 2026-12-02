@@ -1,20 +1,23 @@
-"""MVP pipeline: decode -> estimate beats -> transcribe -> quantize -> export."""
+"""MVP pipeline: decode -> estimate beats -> transcribe -> quantize -> detect key -> export."""
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-from music21 import chord, clef, metadata, meter, note, stream, tempo
+from music21 import chord, clef, key, metadata, meter, note, stream, tempo
 
 MAX_DURATION_SECONDS = 600  # README: 10-minute audio limit
 SAMPLE_RATE = 22050
 RIGHT_HAND_LOWEST_PITCH = 60  # middle C: >= goes to right hand
+SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+FLAT_NAMES = ["C", "D-", "D", "E-", "E", "F", "G-", "G", "A-", "A", "B-", "B"]
 
 
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16) -> list[Path]:
     wav_path = decode(audio_path)
     bpm, first_beat_in_seconds = estimate_beats(wav_path)
     score = quantize(transcribe(wav_path), bpm, first_beat_in_seconds, grid_subdivision)
+    apply_key(score)
     return export(score, out_dir, audio_path.stem)
 
 
@@ -89,6 +92,30 @@ def quantize(notes, bpm: float, first_beat_in_seconds: float = 0.0, grid_subdivi
         part.makeRests(fillGaps=True, inPlace=True)
         score.insert(0, part)
     return score
+
+
+def apply_key(score: stream.Score) -> key.Key | None:
+    """Detect the key, add a key signature to each part and respell pitches to match it."""
+    if not score.flatten().notes:
+        return None
+    # Krumhansl-Schmuckler: correlates the duration-weighted pitch-class histogram with each of the 24 key profiles
+    detected = score.analyze("key")
+    # the analysis only sees pitch classes, so its tonic spelling is arbitrary (C# major, 7 sharps, for D-flat major);
+    # use the enharmonic key with fewer accidentals. At exactly 6 (F#/G-flat major, D#/E-flat minor) either is standard.
+    if abs(detected.sharps) > 6:
+        detected = key.Key(detected.tonic.getEnharmonic().name, detected.mode)
+    spellings = {scale_pitch.pitchClass: scale_pitch.name for scale_pitch in detected.getScale().getPitches()}
+    if detected.mode == "minor":  # raised 7th (leading tone) is spelled from the 7th letter, e.g. G# in A minor
+        leading_tone = detected.tonic.transpose("-m2")
+        spellings[leading_tone.pitchClass] = leading_tone.name
+    chromatic_names = FLAT_NAMES if detected.sharps < 0 else SHARP_NAMES
+    for part in score.parts:
+        part.insert(0, key.Key(detected.tonic.name, detected.mode))
+        for played_pitch in part.flatten().pitches:
+            midi = played_pitch.midi
+            played_pitch.name = spellings.get(played_pitch.pitchClass, chromatic_names[played_pitch.pitchClass])
+            played_pitch.octave += round((midi - played_pitch.midi) / 12)  # keep sounding pitch, e.g. B#3 vs C4
+    return detected
 
 
 def export(score: stream.Score, out_dir: Path, stem: str) -> list[Path]:
