@@ -1,7 +1,11 @@
 .venv/
 in/
+songs/
 out/
 __pycache__/
 *.egg-info/
+node_modules/
+web/dist/
+/data/
 .DS_Store
 tests/data/audio/

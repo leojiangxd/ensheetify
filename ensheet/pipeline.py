@@ -36,14 +36,15 @@ RETRIGGER_MAX_GAP_SECONDS = 0.05
 RETRIGGER_AMPLITUDE_RATIO = 0.9
 
 
-def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True) -> list[Path]:
+def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
+        title: str | None = None) -> list[Path]:
     wav_path = decode(audio_path)
     notes = merge_retriggers(transcribe(wav_path))
     beat_times = extend_beats_back(estimate_beats(wav_path), min((start for start, _, _, _ in notes), default=0.0))
     beat_times = align_beats(notes, beat_times, grid_subdivision, tuplets)
     score = quantize(notes, beat_times, grid_subdivision, tuplets)
     apply_key(score)
-    return export(score, out_dir, audio_path.stem, beat_times)
+    return export(score, out_dir, audio_path.stem, beat_times, title)
 
 
 def decode(audio_path: Path) -> Path:
@@ -276,8 +277,8 @@ def _onset_cost(fraction: np.ndarray, division: int) -> np.ndarray:
     return -np.log((1 - STRAY_NOTE_SHARE) * on_grid + STRAY_NOTE_SHARE)
 
 
-def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None) -> list[Path]:
-    """Write .musicxml, .mid and .pdf; return their paths.
+def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None, title: str | None = None) -> list[Path]:
+    """Write .musicxml, .mid and .pdf named after `stem`; return their paths. `title` (default: stem) heads the score.
 
     With beat_times, the MIDI gets a tempo change per beat so it follows the performance while holding
     exactly the sheet's notes; the sheet keeps its single tempo marking.
@@ -288,7 +289,7 @@ def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None) -> li
     from svglib.svglib import svg2rlg
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    score.metadata = metadata.Metadata(title=stem, composer="")
+    score.metadata = metadata.Metadata(title=title or stem, composer="")
     musicxml_path = Path(score.write("musicxml", fp=out_dir / f"{stem}.musicxml"))
     midi_path = Path(score.write("midi", fp=out_dir / f"{stem}.mid"))
     if beat_times is not None:
@@ -302,6 +303,7 @@ def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None) -> li
     if not toolkit.loadFile(str(musicxml_path)):
         raise RuntimeError("verovio could not load the MusicXML")
     pdf_canvas = canvas.Canvas(str(pdf_path))
+    pdf_canvas.setTitle(title or stem)
     with tempfile.TemporaryDirectory() as tmp_dir:
         for page_number in range(1, toolkit.getPageCount() + 1):
             svg_path = Path(tmp_dir) / f"{page_number}.svg"

@@ -24,6 +24,15 @@ uv run pytest
 
 Accuracy test: drop a MIDI into `tests/data/truth/`; `tests/test_accuracy.py` renders it to piano audio with `fluidsynth` (`brew install fluid-synth`) and the piano SoundFont at `tests/data/piano.sf2` (or set `ENSHEET_SOUNDFONT`), runs the pipeline on that audio and scores the output against the MIDI. Run `uv run pytest tests/test_accuracy.py -s` to see the scores.
 
+To run the web app, start the API and the frontend (Node 22+) in two terminals:
+
+```sh
+uv run uvicorn api.app:app --reload     # http://127.0.0.1:8000, stores everything in data/ (git-ignored)
+cd web && npm install && npm run dev    # http://127.0.0.1:5173, proxies /api to the API
+```
+
+The API is a lean MVP: FastAPI with SQLite, files on local disk, and one background worker thread that runs the pipeline below. Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
+
 The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the detected beats so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
 
 ---
