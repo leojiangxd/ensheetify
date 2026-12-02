@@ -12,13 +12,21 @@ dependencies = [
     "verovio",
     "svglib",
     "reportlab",
+    "numpy>=2.4.6",
+    "mido>=1.3.3",
+    # resampy (via basic-pitch) imports pkg_resources without declaring it; setuptools 81 removed it
+    "setuptools<81",
 ]
 
 [project.scripts]
 ensheet = "ensheet.cli:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "mir-eval>=0.8.2",
+    "pretty-midi>=0.2.11.post0",
+    "pytest",
+]
 
 [build-system]
 requires = ["hatchling"]

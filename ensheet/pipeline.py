@@ -1,21 +1,49 @@
-"""MVP pipeline: decode -> estimate beats -> transcribe -> quantize -> export."""
+"""MVP pipeline: decode -> estimate beats -> transcribe -> quantize to beats -> detect key -> export."""
 import re
 import subprocess
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
-from music21 import chord, clef, metadata, meter, note, stream, tempo
+import numpy as np
+
+from music21 import chord, clef, key, metadata, meter, note, stream, tempo
 
 MAX_DURATION_SECONDS = 600  # README: 10-minute audio limit
 SAMPLE_RATE = 22050
 RIGHT_HAND_LOWEST_PITCH = 60  # middle C: >= goes to right hand
+SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+FLAT_NAMES = ["C", "D-", "D", "E-", "E", "F", "G-", "G", "A-", "A", "B-", "B"]
+# notes per beat the quantizer may pick -> (smallest --grid allowing it, is a tuplet, extra cost in nats per beat);
+# finer divisions are already penalised by the likelihood (see _fit_divisions), tuplets a little more
+BEAT_DIVISIONS = {
+    1: (4, False, 0.0),   # quarter
+    2: (8, False, 0.0),   # eighths
+    3: (8, True, 0.5),    # eighth triplets
+    4: (16, False, 0.0),  # sixteenths
+    6: (16, True, 1.0),   # sixteenth sextuplets
+    5: (16, True, 2.0),   # quintuplets
+    8: (32, False, 0.0),  # thirty-seconds
+}
+TIMING_NOISE_BEATS = 0.04  # std dev of a played onset around its grid point
+STRAY_NOTE_SHARE = 0.25  # share of onsets that fit no grid (late bass detections, ornaments, false notes)
+DIVISION_CHANGE_COST = 5.0  # nats; changing division between neighbouring beats
+MAX_BEAT_OFFSET = 0.12  # largest constant beat-tracker offset searched, in beats; under half a sixteenth so the search can't shift notes onto the neighbouring grid point
+# a note is a re-trigger of a still-ringing note (basic-pitch splitting a decaying note) when the same pitch
+# ended at most RETRIGGER_MAX_GAP_SECONDS before it and it is quieter than RETRIGGER_AMPLITUDE_RATIO x that note;
+# real repeated keys come back about as loud (measured on a rendered Bach Prelude in C: median 1.09x vs 0.81x)
+RETRIGGER_MAX_GAP_SECONDS = 0.05
+RETRIGGER_AMPLITUDE_RATIO = 0.9
 
 
-def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16) -> list[Path]:
+def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True) -> list[Path]:
     wav_path = decode(audio_path)
-    bpm, first_beat_in_seconds = estimate_beats(wav_path)
-    score = quantize(transcribe(wav_path), bpm, first_beat_in_seconds, grid_subdivision)
-    return export(score, out_dir, audio_path.stem)
+    notes = merge_retriggers(transcribe(wav_path))
+    beat_times = extend_beats_back(estimate_beats(wav_path), min((start for start, _, _, _ in notes), default=0.0))
+    beat_times = align_beats(notes, beat_times, grid_subdivision, tuplets)
+    score = quantize(notes, beat_times, grid_subdivision, tuplets)
+    apply_key(score)
+    return export(score, out_dir, audio_path.stem, beat_times)
 
 
 def decode(audio_path: Path) -> Path:
@@ -32,14 +60,29 @@ def decode(audio_path: Path) -> Path:
     return wav_path
 
 
-def estimate_beats(wav_path: Path) -> tuple[float, float]:
-    """Return (bpm, first_beat_in_seconds)."""
+def estimate_beats(wav_path: Path) -> np.ndarray:
+    """Return the time in seconds of every detected beat (at least two)."""
     import librosa
 
     samples, sample_rate = librosa.load(str(wav_path), sr=SAMPLE_RATE)
     bpm, beat_times = librosa.beat.beat_track(y=samples, sr=sample_rate, units="time")
-    bpm = float(bpm[0] if hasattr(bpm, "__len__") else bpm) or 120.0
-    return bpm, float(beat_times[0]) if len(beat_times) else 0.0
+    if len(beat_times) >= 2:
+        return np.asarray(beat_times, dtype=float)
+    bpm = float(np.atleast_1d(bpm)[0]) or 120.0  # no usable beats (e.g. silence): steady grid from the start
+    return np.arange(0.0, max(len(samples) / sample_rate, 120 / bpm) + 60 / bpm, 60 / bpm)
+
+
+def extend_beats_back(beat_times: np.ndarray, first_note_seconds: float) -> np.ndarray:
+    """Prepend beats so the grid starts at or before the first note.
+
+    The tracker often finds no beats in a soft intro (17 s in a Moonlight Sonata recording); without
+    this, every note before the first beat would land on beat 0. Spacing: median of the first beats.
+    """
+    beat_length = float(np.median(np.diff(beat_times[:9])))
+    missing = int(np.ceil((beat_times[0] - first_note_seconds) / beat_length - 1e-9))
+    if missing <= 0:
+        return beat_times
+    return np.concatenate([beat_times[0] - beat_length * np.arange(missing, 0, -1), beat_times])
 
 
 def transcribe(wav_path: Path) -> list[tuple[float, float, int, float]]:
@@ -53,33 +96,80 @@ def transcribe(wav_path: Path) -> list[tuple[float, float, int, float]]:
     ]
 
 
-def quantize(notes, bpm: float, first_beat_in_seconds: float = 0.0, grid_subdivision: int = 16) -> stream.Score:
-    """Snap notes to a grid (16 = sixteenths) and split into a two-staff piano score."""
-    step_quarters = 4 / grid_subdivision  # grid step in quarter lengths
+def merge_retriggers(notes):
+    """Fold re-triggers of a still-ringing note into it (see RETRIGGER_*): the held note is extended instead."""
+    kept, previous_by_pitch, kept_index_by_pitch = [], {}, {}
+    for start, end, pitch, amplitude in sorted(notes):
+        previous = previous_by_pitch.get(pitch)
+        previous_by_pitch[pitch] = (start, end, pitch, amplitude)  # compare with the previous detection, so a decaying chain folds
+        if (previous and start - previous[1] <= RETRIGGER_MAX_GAP_SECONDS
+                and amplitude < RETRIGGER_AMPLITUDE_RATIO * previous[3]):
+            index = kept_index_by_pitch[pitch]
+            held_start, held_end, _, held_amplitude = kept[index]
+            kept[index] = (held_start, max(held_end, end), pitch, held_amplitude)
+            continue
+        kept_index_by_pitch[pitch] = len(kept)
+        kept.append((start, end, pitch, amplitude))
+    return kept
 
-    def seconds_to_grid(seconds: float) -> float:
-        return round(max(seconds - first_beat_in_seconds, 0.0) * bpm / 60 / step_quarters) * step_quarters
+
+def align_beats(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True) -> np.ndarray:
+    """Shift the beats by the constant offset that best puts the note onsets on a grid.
+
+    librosa places beats consistently late (~50 ms on a rendered piano piece). Moving the beats themselves,
+    not the notes, keeps the MIDI tempo map (built from these beats) in time with the audio.
+    """
+    beat_times = np.asarray(beat_times, dtype=float)
+    starts = _seconds_to_beats([start for start, _, _, _ in notes], beat_times)
+    offset, _divisions = _fit_divisions(starts, _allowed_divisions(grid_subdivision, tuplets),
+                                        np.arange(-MAX_BEAT_OFFSET, MAX_BEAT_OFFSET + 1e-9, 0.01))
+    # onsets sit at position p + offset on the new grid, so new beat k is where the old grid had k - offset
+    return _beats_to_seconds(np.arange(len(beat_times)) - offset, beat_times)
+
+
+def quantize(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True) -> stream.Score:
+    """Snap notes to the detected beats and split into a two-staff piano score.
+
+    Positions are measured between neighbouring beats, so the grid follows the performer's tempo (rubato).
+    Each beat gets its own division (plain, triplet, ...; see BEAT_DIVISIONS), finest plain note value
+    1/grid_subdivision. The sheet shows a single tempo: the median of the beats.
+    Beats should already be aligned to the onsets (align_beats).
+    """
+    beat_times = np.asarray(beat_times, dtype=float)
+    starts = _seconds_to_beats([start for start, _, _, _ in notes], beat_times)
+    ends = _seconds_to_beats([end for _, end, _, _ in notes], beat_times)
+    _offset, divisions = _fit_divisions(starts, _allowed_divisions(grid_subdivision, tuplets), [0.0])
+    starts, ends = np.maximum(starts, 0.0), np.maximum(ends, 0.0)
+
+    def snap(position: float) -> Fraction:
+        beat = int(np.floor(position))
+        division = int(divisions[beat]) if beat < len(divisions) else 1
+        return beat + Fraction(round((position - beat) * division), division)
 
     # is_right_hand -> {onset (quarters): [(release (quarters), pitch, velocity)]}
     onsets_by_hand = {True: {}, False: {}}
-    for start, end, pitch, amplitude in notes:
-        onset = seconds_to_grid(start)
-        release = max(seconds_to_grid(end), onset + step_quarters)
+    for (_, _, pitch, amplitude), start, end in zip(notes, starts, ends):
+        onset = snap(start)
+        onset_beat = int(onset)
+        shortest = Fraction(1, int(divisions[onset_beat]) if onset_beat < len(divisions) else 1)
+        release = max(snap(end), onset + shortest)
         is_right_hand = pitch >= RIGHT_HAND_LOWEST_PITCH
         onsets_by_hand[is_right_hand].setdefault(onset, []).append((release, pitch, int(amplitude * 127)))
 
     score = stream.Score()
-    score.insert(0, tempo.MetronomeMark(number=round(bpm)))
+    sheet_bpm = round(60 / float(np.median(np.diff(beat_times))))
     for is_right_hand in (True, False):
         part = stream.Part()
         part.insert(0, clef.TrebleClef() if is_right_hand else clef.BassClef())
         part.insert(0, meter.TimeSignature("4/4"))
+        if is_right_hand:  # on a part, not the score: music21 drops score-level marks from MusicXML
+            part.insert(0, tempo.MetronomeMark(number=sheet_bpm))
         hand_onsets = onsets_by_hand[is_right_hand]
         sorted_onsets = sorted(hand_onsets)
         for index, onset in enumerate(sorted_onsets):
             chord_notes = hand_onsets[onset]
             # shortcut: one voice per hand, so a chord is cut off at the next onset; upgrade with voices in step 2
-            next_onset = sorted_onsets[index + 1] if index + 1 < len(sorted_onsets) else float("inf")
+            next_onset = sorted_onsets[index + 1] if index + 1 < len(sorted_onsets) else max(r for r, _, _ in chord_notes)
             duration = min(max(release for release, _, _ in chord_notes), next_onset) - onset
             pitches = sorted({pitch for _, pitch, _ in chord_notes})
             element = note.Note(pitches[0]) if len(pitches) == 1 else chord.Chord(pitches)
@@ -91,8 +181,107 @@ def quantize(notes, bpm: float, first_beat_in_seconds: float = 0.0, grid_subdivi
     return score
 
 
-def export(score: stream.Score, out_dir: Path, stem: str) -> list[Path]:
-    """Write .musicxml, .mid and .pdf; return their paths."""
+def apply_key(score: stream.Score) -> key.Key | None:
+    """Detect the key, add a key signature to each part and respell pitches to match it."""
+    if not score.flatten().notes:
+        return None
+    # Krumhansl-Schmuckler: correlates the duration-weighted pitch-class histogram with each of the 24 key profiles
+    detected = score.analyze("key")
+    # the analysis only sees pitch classes, so its tonic spelling is arbitrary (C# major, 7 sharps, for D-flat major);
+    # use the enharmonic key with fewer accidentals. At exactly 6 (F#/G-flat major, D#/E-flat minor) either is standard.
+    if abs(detected.sharps) > 6:
+        detected = key.Key(detected.tonic.getEnharmonic().name, detected.mode)
+    spellings = {scale_pitch.pitchClass: scale_pitch.name for scale_pitch in detected.getScale().getPitches()}
+    if detected.mode == "minor":  # raised 7th (leading tone) is spelled from the 7th letter, e.g. G# in A minor
+        leading_tone = detected.tonic.transpose("-m2")
+        spellings[leading_tone.pitchClass] = leading_tone.name
+    chromatic_names = FLAT_NAMES if detected.sharps < 0 else SHARP_NAMES
+    for part in score.parts:
+        part.insert(0, key.Key(detected.tonic.name, detected.mode))
+        for played_pitch in part.flatten().pitches:
+            midi = played_pitch.midi
+            played_pitch.name = spellings.get(played_pitch.pitchClass, chromatic_names[played_pitch.pitchClass])
+            played_pitch.octave += round((midi - played_pitch.midi) / 12)  # keep sounding pitch, e.g. B#3 vs C4
+    return detected
+
+
+
+def _seconds_to_beats(seconds, beat_times: np.ndarray) -> np.ndarray:
+    """Map times to fractional beat positions (beat_times[k] -> k), extrapolating at the edges."""
+    seconds = np.asarray(seconds, dtype=float)
+    positions = np.interp(seconds, beat_times, np.arange(len(beat_times)))
+    positions = np.where(seconds < beat_times[0], (seconds - beat_times[0]) / (beat_times[1] - beat_times[0]), positions)
+    last_beat_length = beat_times[-1] - beat_times[-2]
+    return np.where(seconds > beat_times[-1], len(beat_times) - 1 + (seconds - beat_times[-1]) / last_beat_length, positions)
+
+
+def _beats_to_seconds(positions, beat_times: np.ndarray) -> np.ndarray:
+    """Inverse of _seconds_to_beats."""
+    positions = np.asarray(positions, dtype=float)
+    seconds = np.interp(positions, np.arange(len(beat_times)), beat_times)
+    seconds = np.where(positions < 0, beat_times[0] + positions * (beat_times[1] - beat_times[0]), seconds)
+    last = len(beat_times) - 1
+    return np.where(positions > last, beat_times[-1] + (positions - last) * (beat_times[-1] - beat_times[-2]), seconds)
+
+
+def _allowed_divisions(grid_subdivision: int, tuplets: bool) -> list[int]:
+    return [division for division, (finest_grid, is_tuplet, _cost) in BEAT_DIVISIONS.items()
+            if grid_subdivision >= finest_grid and (tuplets or not is_tuplet)]
+
+
+def _fit_divisions(onsets: np.ndarray, allowed: list[int], offsets) -> tuple[float, np.ndarray]:
+    """Pick (offset, division per beat) that best explain the onsets, offset taken from `offsets`.
+
+    Each onset is modelled as a grid point of its beat's division plus Gaussian timing noise
+    (TIMING_NOISE_BEATS), or as a stray note (STRAY_NOTE_SHARE, uniform over the beat). A finer division
+    spreads its probability over more grid points, so it only wins when onsets really sit on its extra
+    points, and one stray note (basic-pitch often detects bass notes a little late) is absorbed as noise.
+    Tuplets carry a small extra cost, and changing division between neighbouring beats costs
+    DIVISION_CHANGE_COST; the cheapest path over all beats is found by dynamic programming.
+    The offset (in beats, applied to every note) corrects beat times the tracker places consistently
+    early or late. Releases don't vote: basic-pitch note ends are much less precise than onsets.
+    """
+    if not len(onsets):
+        return 0.0, np.ones(1, dtype=int)
+    division_cost = np.array([BEAT_DIVISIONS[division][2] for division in allowed])
+    change_cost = DIVISION_CHANGE_COST * (1 - np.eye(len(allowed)))  # [from, to]
+    best = (np.inf, 0.0, None)
+    for offset in offsets:
+        shifted = np.maximum(onsets + offset, 0.0)
+        beat_index = np.floor(shifted).astype(int)
+        fraction = shifted - beat_index
+        beat_count = beat_index.max() + 1
+        costs = np.stack([
+            np.bincount(beat_index, weights=_onset_cost(fraction, division), minlength=beat_count)
+            for division in allowed
+        ]) + division_cost[:, None]  # [division, beat], in nats
+        # Viterbi: total[d] = cheapest cost of beats 0..k ending in division d
+        total, came_from = costs[:, 0].copy(), np.zeros((beat_count, len(allowed)), dtype=int)
+        for beat in range(1, beat_count):
+            via = total[:, None] + change_cost
+            came_from[beat] = via.argmin(axis=0)
+            total = via.min(axis=0) + costs[:, beat]
+        if total.min() < best[0]:
+            path = [int(total.argmin())]
+            for beat in range(beat_count - 1, 0, -1):
+                path.append(came_from[beat][path[-1]])
+            best = (total.min(), float(offset), np.asarray(allowed)[path[::-1]])
+    return best[1], best[2]
+
+
+def _onset_cost(fraction: np.ndarray, division: int) -> np.ndarray:
+    """Negative log-likelihood of onsets at these beat fractions under a grid of `division` points."""
+    distance = np.abs(fraction * division - np.round(fraction * division)) / division
+    on_grid = np.exp(-0.5 * (distance / TIMING_NOISE_BEATS) ** 2) / (TIMING_NOISE_BEATS * np.sqrt(2 * np.pi) * division)
+    return -np.log((1 - STRAY_NOTE_SHARE) * on_grid + STRAY_NOTE_SHARE)
+
+
+def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None) -> list[Path]:
+    """Write .musicxml, .mid and .pdf; return their paths.
+
+    With beat_times, the MIDI gets a tempo change per beat so it follows the performance while holding
+    exactly the sheet's notes; the sheet keeps its single tempo marking.
+    """
     import verovio
     from reportlab.graphics import renderPDF
     from reportlab.pdfgen import canvas
@@ -102,6 +291,8 @@ def export(score: stream.Score, out_dir: Path, stem: str) -> list[Path]:
     score.metadata = metadata.Metadata(title=stem, composer="")
     musicxml_path = Path(score.write("musicxml", fp=out_dir / f"{stem}.musicxml"))
     midi_path = Path(score.write("midi", fp=out_dir / f"{stem}.mid"))
+    if beat_times is not None:
+        write_tempo_map(midi_path, beat_times, float(score.highestTime))
     pdf_path = out_dir / f"{stem}.pdf"
 
     toolkit = verovio.toolkit()
@@ -131,6 +322,45 @@ def export(score: stream.Score, out_dir: Path, stem: str) -> list[Path]:
             pdf_canvas.showPage()
     pdf_canvas.save()
     return [midi_path, musicxml_path, pdf_path]
+
+
+def write_tempo_map(midi_path: Path, beat_times, quarter_count: float) -> None:
+    """Replace the MIDI's tempo with one set_tempo per beat: beat k lasts beat_times[k+1] - beat_times[k].
+
+    MIDI time 0 is audio time 0, so beat 0 sounds at beat_times[0] seconds: a silent lead-in when the
+    first beat is after 0 s, and the part of beat 0 before 0 s cut off when it is before (extend_beats_back).
+    """
+    import mido
+
+    midi = mido.MidiFile(str(midi_path))
+    beat_times = np.asarray(beat_times, dtype=float)
+    ticks_per_beat = midi.ticks_per_beat
+    beat_lengths = np.diff(beat_times)[: int(np.ceil(quarter_count))]
+    lead_in = []
+    if beat_times[0] > 0:
+        quarters = int(np.ceil(beat_times[0] / 16))  # a MIDI tempo holds at most ~16.7 s per quarter
+        lead_in = [(quarter * ticks_per_beat, mido.MetaMessage("set_tempo", tempo=round(beat_times[0] / quarters * 1e6)))
+                   for quarter in range(quarters)]
+        shift = quarters * ticks_per_beat
+    else:
+        shift = -round(-beat_times[0] / (beat_times[1] - beat_times[0]) * ticks_per_beat)
+    for track_number, track in enumerate(midi.tracks):
+        events, absolute = [], 0
+        for message in track:
+            absolute += message.time
+            if message.type not in ("set_tempo", "end_of_track"):
+                events.append((max(absolute + shift, 0), message))
+        if track_number == 0:  # conductor track
+            events += lead_in + [(max(beat * ticks_per_beat + shift, 0), mido.MetaMessage("set_tempo", tempo=round(length * 1e6)))
+                                 for beat, length in enumerate(beat_lengths)]
+        events.sort(key=lambda event: (event[0], event[1].type != "set_tempo"))
+        track[:] = []
+        previous = 0
+        for tick, message in events:
+            track.append(message.copy(time=tick - previous))
+            previous = tick
+        track.append(mido.MetaMessage("end_of_track", time=max(absolute + shift - previous, 0)))
+    midi.save(str(midi_path))
 
 
 def _flatten_text(match: re.Match) -> str:

@@ -22,7 +22,9 @@ uv run ensheet songs/song.mp3 -o out/   # songs/ is git-ignored; writes out/song
 uv run pytest
 ```
 
-The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes to a sixteenth grid (`--grid 4|8|16`), splits hands at middle C, and engraves the PDF with Verovio. No separation, levels, or playability check yet.
+Accuracy test: drop a MIDI into `tests/data/truth/`; `tests/test_accuracy.py` renders it to piano audio with `fluidsynth` (`brew install fluid-synth`) and the piano SoundFont at `tests/data/piano.sf2` (or set `ENSHEET_SOUNDFONT`), runs the pipeline on that audio and scores the output against the MIDI. Run `uv run pytest tests/test_accuracy.py -s` to see the scores.
+
+The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the detected beats so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
 
 ---
 
