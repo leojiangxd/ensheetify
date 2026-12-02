@@ -1,4 +1,8 @@
+import numpy as np
+
 from ensheet.pipeline import apply_key, quantize
+
+STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
 
 def test_apply_key_detects_flat_key_and_respells():
@@ -6,7 +10,7 @@ def test_apply_key_detects_flat_key_and_respells():
     scale = [63, 65, 67, 68, 70, 72, 74, 75]
     notes = [(index, index + 1, pitch, 0.8) for index, pitch in enumerate(scale)]
     notes += [(8, 12, pitch, 0.8) for pitch in (63, 67, 70)]
-    score = quantize(notes, bpm=60)
+    score = quantize(notes, STEADY_60_BPM)
     detected = apply_key(score)
 
     assert detected.sharps == -3
@@ -18,7 +22,7 @@ def test_apply_key_detects_flat_key_and_respells():
 
 
 def test_apply_key_empty_score():
-    assert apply_key(quantize([], bpm=60)) is None
+    assert apply_key(quantize([], STEADY_60_BPM)) is None
 
 
 def test_apply_key_prefers_fewer_accidentals():
@@ -26,7 +30,7 @@ def test_apply_key_prefers_fewer_accidentals():
     scale = [61, 63, 65, 66, 68, 70, 72, 73]
     notes = [(index, index + 1, pitch, 0.8) for index, pitch in enumerate(scale)]
     notes += [(8, 12, pitch, 0.8) for pitch in (61, 65, 68)]
-    score = quantize(notes, bpm=60)
+    score = quantize(notes, STEADY_60_BPM)
     detected = apply_key(score)
 
     assert detected.sharps == -5 and detected.tonic.name == "D-"

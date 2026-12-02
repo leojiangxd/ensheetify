@@ -3,3 +3,5 @@ in/
 out/
 __pycache__/
 *.egg-info/
+.DS_Store
+tests/data/audio/
