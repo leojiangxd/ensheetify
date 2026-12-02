@@ -6,6 +6,6 @@ __pycache__/
 *.egg-info/
 node_modules/
 web/dist/
-data/
+/data/
 .DS_Store
 tests/data/audio/
