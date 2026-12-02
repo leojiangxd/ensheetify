@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 
 # README difficulty table: level 1 quarter notes, 2-3 eighths, 4-5 sixteenths
 GRID_FOR_LEVEL = {1: 4, 2: 8, 3: 8, 4: 16, 5: 16}
+TUPLET_LEVELS = {5}  # README: only level 5 adds triplets
 
 _queue: queue.Queue[str] = queue.Queue()
 
@@ -50,7 +51,7 @@ def process(job_id: str) -> None:
                 db.set_video_title(job_id, title)
         else:
             source = next(out_dir.glob("source*"))
-        pipeline.run(source, out_dir, GRID_FOR_LEVEL[job["level"]], title=title)
+        pipeline.run(source, out_dir, GRID_FOR_LEVEL[job["level"]], job["level"] in TUPLET_LEVELS, title=title)
     except Exception as error:  # any failure must end the job, never kill the worker thread
         log.exception("job %s failed", job_id)
         db.update_job(job_id, status="failed", error=user_message(error))

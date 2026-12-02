@@ -1,22 +1,132 @@
-from music21 import note
+from fractions import Fraction
+from pathlib import Path
 
-from ensheet.pipeline import quantize
+import mido
+import numpy as np
+import pytest
+from music21 import tempo
+
+from ensheet.pipeline import align_beats, extend_beats_back, merge_retriggers, quantize, write_tempo_map
+
+STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
 
 def test_quantize_snaps_and_splits_hands():
-    # bpm 60 => 1 second = 1 quarter; sixteenth grid = 0.25
     notes = [
         (0.02, 0.48, 72, 0.8),  # RH, snaps to 0.0-0.5
-        (0.51, 0.53, 64, 0.5),  # RH, too short -> min one step
+        (0.51, 0.53, 64, 0.5),  # RH, too short -> min one step of its beat's division (eighths)
         (0.0, 1.97, 48, 0.6),   # LH, 0.0-2.0
         (0.0, 1.0, 43, 0.6),    # LH, same onset -> chord
     ]
-    score = quantize(notes, bpm=60)
+    score = quantize(notes, STEADY_60_BPM)
     right_hand, left_hand = score.parts
     right_hand_notes = list(right_hand.flatten().notes)
     left_hand_notes = list(left_hand.flatten().notes)
 
-    assert [(played.offset, played.quarterLength, played.pitch.midi) for played in right_hand_notes] == [(0.0, 0.5, 72), (0.5, 0.25, 64)]
+    assert [(played.offset, played.quarterLength, played.pitch.midi) for played in right_hand_notes] == [(0.0, 0.5, 72), (0.5, 0.5, 64)]
     assert len(left_hand_notes) == 1 and [pitch.midi for pitch in left_hand_notes[0].pitches] == [43, 48]
     assert left_hand_notes[0].quarterLength == 2.0
     assert all(pitch.midi >= 60 for played in right_hand_notes for pitch in played.pitches)
+
+
+def _onsets(score):
+    return [Fraction(played.offset) for played in score.parts[0].flatten().notes]
+
+
+def test_quantize_follows_rubato_and_detects_triplets_per_beat():
+    # beats speed up and slow down; beats 0-2 are triplets, beat 3 sixteenths, beat 4 a single note
+    beat_times = np.array([0.0, 1.0, 1.7, 2.9, 3.8, 4.6, 5.5])
+    beats = np.diff(beat_times)
+    jitter = [0.01, -0.015, 0.012]
+    notes = []
+    for beat in range(3):
+        for step in range(3):
+            start = beat_times[beat] + beats[beat] * step / 3 + jitter[step] * beats[beat]
+            notes.append((start, start + beats[beat] / 4, 72, 0.7))
+    for step in range(4):
+        start = beat_times[3] + beats[3] * step / 4 + 0.01
+        notes.append((start, start + beats[3] / 5, 74, 0.7))
+    notes.append((beat_times[4] + 0.02, beat_times[5], 76, 0.7))
+
+    onsets = _onsets(quantize(notes, beat_times))
+
+    triplets = [beat + Fraction(step, 3) for beat in range(3) for step in range(3)]
+    sixteenths = [3 + Fraction(step, 4) for step in range(4)]
+    assert onsets == triplets + sixteenths + [Fraction(4)]
+    # a fixed grid at the average tempo would have drifted: the beat-4 note is 4.62 s in, 4.62 * 6/5.5 beats ≈ 5.0
+
+
+def test_align_beats_corrects_late_beat_tracker():
+    # every beat time is 0.06 s late, so triplets arrive "early" at ~0.27 and ~0.6 of each beat
+    beat_times = STEADY_60_BPM + 0.06
+    notes = [(beat + step / 3, beat + step / 3 + 0.2, 72, 0.7) for beat in range(1, 9) for step in range(3)]
+    aligned = align_beats(notes, beat_times)
+    assert np.allclose(aligned, STEADY_60_BPM, atol=0.011)  # the beats move back onto the notes, so the MIDI does too
+    onsets = _onsets(quantize(notes, aligned))
+    assert all(onset.denominator in (1, 3) for onset in onsets) and len(set(onsets)) == len(onsets)
+
+
+def test_merge_retriggers():
+    notes = [
+        (0.0, 1.0, 60, 0.8),
+        (1.02, 1.8, 60, 0.6),  # quieter while C still rings: re-trigger, folded into the held note
+        (1.8, 2.4, 60, 0.5),   # decaying further: folded too
+        (3.0, 3.5, 60, 0.4),   # long gap: a new key press, however quiet
+        (3.5, 4.0, 60, 0.4),   # right after, as loud: a real repeated key
+        (0.5, 1.0, 64, 0.7),   # other pitches untouched
+    ]
+    assert merge_retriggers(notes) == [
+        (0.0, 2.4, 60, 0.8), (0.5, 1.0, 64, 0.7), (3.0, 3.5, 60, 0.4), (3.5, 4.0, 60, 0.4),
+    ]
+
+
+def test_quantize_no_tuplets():
+    notes = [(beat + step / 3, beat + step / 3 + 0.2, 72, 0.7) for beat in range(4) for step in range(3)]
+    onsets = _onsets(quantize(notes, STEADY_60_BPM, tuplets=False))
+    assert all(onset.denominator in (1, 2, 4) for onset in onsets)
+
+
+def test_sheet_has_single_tempo_and_midi_follows_beats(tmp_path):
+    beat_times = np.array([0.0, 1.0, 1.5, 2.5, 3.0])  # 60, 120, 60, 120 bpm
+    notes = [(start, start + 0.4, 72, 0.7) for start in beat_times[:-1]]
+    score = quantize(notes, beat_times)
+    assert len(list(score.recurse().getElementsByClass(tempo.MetronomeMark))) == 1
+    musicxml = Path(score.write("musicxml", fp=tmp_path / "t.musicxml")).read_text()
+    assert "<per-minute>" in musicxml  # the sheet shows its tempo
+    assert [Fraction(played.offset) for played in score.parts[0].flatten().notes] == [0, 1, 2, 3]
+
+    midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
+    write_tempo_map(midi_path, beat_times, float(score.highestTime))
+    midi = mido.MidiFile(str(midi_path))
+    tempos = [message.tempo for track in midi.tracks for message in track if message.type == "set_tempo"]
+    assert tempos == [1_000_000, 500_000, 1_000_000, 500_000]
+    note_on_seconds, now = [], 0.0
+    for message in midi:  # iterating a MidiFile yields delta times in seconds, tempo map applied
+        now += message.time
+        if message.type == "note_on" and message.velocity:
+            note_on_seconds.append(round(now, 3))
+    assert note_on_seconds == list(beat_times[:-1])
+
+
+@pytest.mark.parametrize("first_beat", [0.7, -0.3, 20.0])  # after 0 s, before 0 s (extended back), past one MIDI tempo's max
+def test_midi_starts_at_audio_time_zero(tmp_path, first_beat):
+    beat_times = np.array([0.0, 1.0, 1.5, 2.5, 3.0]) + first_beat
+    notes = [(start, start + 0.4, 72, 0.7) for start in beat_times[1:-1]]
+    score = quantize(notes, beat_times)
+    midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
+    write_tempo_map(midi_path, beat_times, float(score.highestTime))
+    note_on_seconds, now = [], 0.0
+    for message in mido.MidiFile(str(midi_path)):
+        now += message.time
+        if message.type == "note_on" and message.velocity:
+            note_on_seconds.append(now)
+    assert np.allclose(note_on_seconds, beat_times[1:-1], atol=0.005)
+
+
+
+def test_extend_beats_back_covers_intro():
+    beat_times = np.array([17.0, 18.0, 19.0, 20.1, 20.9])  # median spacing 1.0
+    extended = extend_beats_back(beat_times, first_note_seconds=0.3)
+    assert extended[0] <= 0.3 < extended[1] and np.allclose(np.diff(extended[:18]), 1.0)
+    assert np.array_equal(extended[-5:], beat_times)
+    assert extend_beats_back(beat_times, first_note_seconds=17.5) is beat_times

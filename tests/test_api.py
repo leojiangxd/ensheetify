@@ -88,8 +88,8 @@ def test_other_users_cannot_see_jobs(client):
 
 
 def test_worker_success_then_download(client, monkeypatch):
-    def fake_run(source, out_dir, grid, title):
-        assert (source.name, grid, title) == ("source.wav", 8, "My Song")
+    def fake_run(source, out_dir, grid, tuplets, title):
+        assert (source.name, grid, tuplets, title) == ("source.wav", 8, False, "My Song")
         for ext in (".mid", ".musicxml", ".pdf"):
             (out_dir / f"source{ext}").write_bytes(b"%PDF" if ext == ".pdf" else b"x")
 
@@ -107,7 +107,7 @@ def test_worker_success_then_download(client, monkeypatch):
 
 
 def test_worker_failure_is_reported_and_retryable(client, monkeypatch):
-    def broken_run(source, out_dir, grid, title):
+    def broken_run(source, out_dir, grid, tuplets, title):
         raise subprocess.CalledProcessError(1, ["ffmpeg"])
 
     monkeypatch.setattr(pipeline, "run", broken_run)
@@ -135,7 +135,7 @@ def test_name_rename_and_delete(client, monkeypatch):
 
     # a name the user chose survives the worker learning the video title
     monkeypatch.setattr(worker, "download_youtube", lambda url, out_dir: (out_dir / "source.webm", "Video Title"))
-    monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, title: None)
+    monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, title: None)
     worker.process(job["id"])
     assert client.get(f"/api/jobs/{job['id']}").json()["title"] == "Moonlight Sonata"
     unnamed = submit(client, {"url": "https://youtu.be/def"}).json()
