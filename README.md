@@ -22,7 +22,7 @@ uv run ensheet songs/song.mp3 -o out/   # songs/ is git-ignored; writes out/song
 uv run pytest
 ```
 
-Accuracy test: drop a MIDI into `tests/data/truth/`; `tests/test_accuracy.py` renders it to piano audio with `fluidsynth` (`brew install fluid-synth`) and the piano SoundFont at `tests/data/piano.sf2` (or set `ENSHEET_SOUNDFONT`), runs the pipeline on that audio and scores the output against the MIDI. Run `uv run pytest tests/test_accuracy.py -s` to see the scores.
+Accuracy test: drop a score into `tests/data/truth/piano/` (solo piano) or `tests/data/truth/band/` (multi-instrument): MusicXML (`.musicxml`, `.mxl`) or MuseScore (`.mscz`), e.g. from musescore.com or IMSLP. `tests/test_accuracy.py` plays it back to MIDI with MuseScore (`brew install --cask musescore`), renders that to audio with `fluidsynth` (`brew install fluid-synth`) using `tests/data/piano.sf2` for piano and pretty-midi's General MIDI SoundFont for band songs, runs the pipeline on the audio and checks onset F1, beat accuracy and whether notes are written at the same place in the bar as in the score. A plain `.mid` truth only gets onset F1. Each category has its own floors. Run `uv run pytest tests/test_accuracy.py -s` to see the scores; the rendered audio and output are kept in `tests/out/`.
 
 To run the web app, start the API and the frontend (Node 22+) in two terminals:
 
@@ -33,7 +33,7 @@ cd web && npm install && npm run dev    # http://127.0.0.1:5173, proxies /api to
 
 The API is a lean MVP: FastAPI with SQLite, files on local disk, and one background worker thread that runs the pipeline below. Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
 
-The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the detected beats so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
+The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
 
 ---
 

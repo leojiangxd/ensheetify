@@ -9,3 +9,4 @@ web/dist/
 /data/
 .DS_Store
 tests/data/audio/
+tests/data/truth/*/private/

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from music21 import tempo
 
-from ensheet.pipeline import align_beats, extend_beats_back, merge_retriggers, quantize, write_tempo_map
+from ensheet.pipeline import align_beats, drop_double_beats, extend_beats_back, merge_retriggers, quantize, write_tempo_map
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
@@ -66,6 +66,20 @@ def test_align_beats_corrects_late_beat_tracker():
     assert all(onset.denominator in (1, 3) for onset in onsets) and len(set(onsets)) == len(onsets)
 
 
+def test_drop_double_beats():
+    steady = np.round(np.arange(0.0, 9.0, 0.6), 2)
+    beats = np.sort(np.concatenate([np.setdiff1d(steady, [1.8, 3.0]), [1.74, 1.82, 2.98, 3.06]]))  # 1.8 and 3.0 reported twice
+    expected = np.sort(np.concatenate([np.setdiff1d(steady, [1.8, 3.0]), [1.82, 2.98]]))  # the one nearer the expected beat
+    assert np.allclose(drop_double_beats(beats), expected)
+    assert np.array_equal(drop_double_beats(STEADY_60_BPM), STEADY_60_BPM)
+    # a beat misplaced onto an off-beat note (half a beat late) is not a double: both beats stay
+    misplaced = np.round(np.concatenate([np.arange(0.0, 3.0, 0.6), [3.3, 3.6], np.arange(4.2, 9.0, 0.6)]), 2)
+    assert np.array_equal(drop_double_beats(misplaced), misplaced)
+    # a beat added halfway between two real ones is dropped
+    added = np.sort(np.concatenate([steady, [4.5]]))
+    assert np.allclose(drop_double_beats(added), steady)
+
+
 def test_merge_retriggers():
     notes = [
         (0.0, 1.0, 60, 0.8),
@@ -108,7 +122,7 @@ def test_sheet_has_single_tempo_and_midi_follows_beats(tmp_path):
     assert note_on_seconds == list(beat_times[:-1])
 
 
-@pytest.mark.parametrize("first_beat", [0.7, -0.3, 20.0])  # after 0 s, before 0 s (extended back), past one MIDI tempo's max
+@pytest.mark.parametrize("first_beat", [0.7, -0.3, 20.0, 2.4e-17])  # after 0 s, before 0 s (extended back), past one MIDI tempo's max, ~0 float dust
 def test_midi_starts_at_audio_time_zero(tmp_path, first_beat):
     beat_times = np.array([0.0, 1.0, 1.5, 2.5, 3.0]) + first_beat
     notes = [(start, start + 0.4, 72, 0.7) for start in beat_times[1:-1]]
