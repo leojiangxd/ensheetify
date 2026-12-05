@@ -1,4 +1,5 @@
 """MVP pipeline: decode -> estimate beats -> transcribe -> quantize to beats -> detect key -> export."""
+import functools
 import re
 import subprocess
 import tempfile
@@ -34,6 +35,8 @@ MAX_BEAT_OFFSET = 0.12  # largest constant beat-tracker offset searched, in beat
 # real repeated keys come back about as loud (measured on a rendered Bach Prelude in C: median 1.09x vs 0.81x)
 RETRIGGER_MAX_GAP_SECONDS = 0.05
 RETRIGGER_AMPLITUDE_RATIO = 0.9
+# beats closer than this x the median gap are checked for an extra beat (see drop_double_beats)
+CLOSE_BEATS_GAP = 0.6
 
 
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
@@ -62,15 +65,57 @@ def decode(audio_path: Path) -> Path:
 
 
 def estimate_beats(wav_path: Path) -> np.ndarray:
-    """Return the time in seconds of every detected beat (at least two)."""
-    import librosa
+    """Return the time in seconds of every detected beat (at least two).
 
-    samples, sample_rate = librosa.load(str(wav_path), sr=SAMPLE_RATE)
-    bpm, beat_times = librosa.beat.beat_track(y=samples, sr=sample_rate, units="time")
+    Uses beat_this, a neural beat tracker. librosa's tracker leaned towards ~120 bpm and took three
+    sixteenths as the beat in steady sixteenth runs (Bach's Prelude in C at 108 instead of 80 bpm),
+    which put the whole sheet in triplets.
+    """
+    import soundfile
+
+    beat_times, _downbeats = _beat_tracker()(str(wav_path))
     if len(beat_times) >= 2:
-        return np.asarray(beat_times, dtype=float)
-    bpm = float(np.atleast_1d(bpm)[0]) or 120.0  # no usable beats (e.g. silence): steady grid from the start
-    return np.arange(0.0, max(len(samples) / sample_rate, 120 / bpm) + 60 / bpm, 60 / bpm)
+        return drop_double_beats(np.asarray(beat_times, dtype=float))
+    beat_length = 0.5  # no usable beats (e.g. silence): steady 120 bpm grid from the start
+    return np.arange(0.0, max(soundfile.info(str(wav_path)).duration, 2 * beat_length) + beat_length, beat_length)
+
+
+def drop_double_beats(beat_times: np.ndarray) -> np.ndarray:
+    """Drop beats the tracker added: of two beats closer than CLOSE_BEATS_GAP x the median gap, one is extra when the
+    beats around them (previous kept, next) span only about two beats; keep the one nearest to where the beat is
+    expected (previous kept beat + median gap). When they span about three, both are real and one is just misplaced.
+
+    beat_this without its DBN post-processing (which needs madmom) sometimes reports a beat twice (~80 ms apart)
+    or adds one halfway between two beats (Bach's Prelude in C, ~99 s); each extra beat adds a quarter to the
+    sheet and shifts every later note. At a rest it may instead put a beat on an off-beat note half a beat late
+    (Für Elise, 65 s): dropping either of that pair would lose a beat instead.
+    """
+    if len(beat_times) < 3:
+        return beat_times
+    median_gap = float(np.median(np.diff(beat_times)))
+    kept = [beat_times[0]]
+    for index in range(1, len(beat_times)):
+        beat = beat_times[index]
+        close = beat - kept[-1] < CLOSE_BEATS_GAP * median_gap
+        if not close or len(kept) < 2 or index + 1 == len(beat_times):
+            kept.append(beat)
+            continue
+        if (beat_times[index + 1] - kept[-2]) / median_gap >= 2.5:  # room for both: a misplaced beat, not an extra one
+            kept.append(beat)
+            continue
+        expected = kept[-2] + median_gap
+        if abs(beat - expected) < abs(kept[-1] - expected):
+            kept[-1] = beat
+    return np.array(kept)
+
+
+@functools.cache
+def _beat_tracker():
+    """Load beat_this once per process (the API worker runs many songs); downloads its checkpoint on first use."""
+    import torch
+    from beat_this.inference import File2Beats
+
+    return File2Beats(checkpoint_path="final0", device="cuda" if torch.cuda.is_available() else "cpu", dbn=False)
 
 
 def extend_beats_back(beat_times: np.ndarray, first_note_seconds: float) -> np.ndarray:
@@ -117,7 +162,7 @@ def merge_retriggers(notes):
 def align_beats(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True) -> np.ndarray:
     """Shift the beats by the constant offset that best puts the note onsets on a grid.
 
-    librosa places beats consistently late (~50 ms on a rendered piano piece). Moving the beats themselves,
+    Beat trackers can place beats consistently early or late (librosa: ~50 ms on a rendered piano piece). Moving the beats themselves,
     not the notes, keeps the MIDI tempo map (built from these beats) in time with the audio.
     """
     beat_times = np.asarray(beat_times, dtype=float)
@@ -339,7 +384,7 @@ def write_tempo_map(midi_path: Path, beat_times, quarter_count: float) -> None:
     ticks_per_beat = midi.ticks_per_beat
     beat_lengths = np.diff(beat_times)[: int(np.ceil(quarter_count))]
     lead_in = []
-    if beat_times[0] > 0:
+    if beat_times[0] >= 0.001:  # not float dust like 2e-17 from align_beats, which would give a tempo of 0
         quarters = int(np.ceil(beat_times[0] / 16))  # a MIDI tempo holds at most ~16.7 s per quarter
         lead_in = [(quarter * ticks_per_beat, mido.MetaMessage("set_tempo", tempo=round(beat_times[0] / quarters * 1e6)))
                    for quarter in range(quarters)]
