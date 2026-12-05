@@ -352,9 +352,8 @@ def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None, title
     with tempfile.TemporaryDirectory() as tmp_dir:
         for page_number in range(1, toolkit.getPageCount() + 1):
             svg_path = Path(tmp_dir) / f"{page_number}.svg"
-            svg_text = re.sub(
-                r"<text [^>]*>\s*<tspan [^>]*\bx=.*?</text>", _flatten_text, toolkit.renderToSVG(page_number), flags=re.S
-            )
+            svg_text = re.sub(MUSIC_TEXT_PATTERN, _draw_music_text, toolkit.renderToSVG(page_number), flags=re.S)
+            svg_text = re.sub(r"<text [^>]*>\s*<tspan [^>]*\bx=.*?</text>", _flatten_text, svg_text, flags=re.S)
             # svglib applies px->pt twice to a nested <svg>, shrinking the score to 75%; merge the inner viewBox into the outer svg
             svg_text = re.sub(r'(<svg [^>]*?)>(\s*<desc>.*?</desc>.*?)<svg class="definition-scale"([^>]*?) (viewBox="[^"]*")>',
                               r'\1 \4>\2<g\3>', svg_text, count=1, flags=re.S)
@@ -428,3 +427,48 @@ def _flatten_text(match: re.Match) -> str:
     attribute_str = " ".join(f'{name}="{value}"' for name, value in attributes.items())
     text = "".join(content for _, content in tspans).strip()  # already XML-escaped by Verovio
     return f'<text {attribute_str} font-size="{tspans[0][0]}">{text}</text>'
+
+
+MUSIC_TEXT_PATTERN = r'<text ([^>]*)>((?:(?!</text>).)*?font-family="Leipzig"(?:(?!</text>).)*)</text>'
+
+
+def _draw_music_text(match: re.Match) -> str:
+    """Draw a <text> that mixes music-font (SMuFL, Leipzig) glyphs with words, e.g. the tempo mark "♩ = 158".
+
+    svglib has no SMuFL font, so the glyphs came out as empty boxes, and it drew every <tspan> at the text's x,
+    so the pieces sat on top of each other. Each glyph becomes its outline from Verovio's own Leipzig data (as
+    the noteheads already are) and each run of words its own <text>, laid out left to right.
+    """
+    from html import unescape
+
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    x = float(re.search(r'\bx="([^"]+)"', match.group(1)).group(1))
+    y = float(re.search(r'\by="([^"]+)"', match.group(1)).group(1))
+    parts = []
+    for attributes, content in re.findall(r'<tspan ([^>]*font-size="[^"]+"[^>]*)>([^<]*)</tspan>', match.group(2)):
+        size = float(re.search(r'font-size="([\d.]+)px"', attributes).group(1))
+        if 'font-family="Leipzig"' in attributes:
+            for character in unescape(content):
+                outline, advance = _leipzig_glyph(character)
+                parts.append(f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 1000})">{outline}</g>')
+                x += advance * size / 1000
+            continue
+        words = unescape(content)
+        x += stringWidth(" ", "Times-Roman", size) * (len(words) - len(words.lstrip()))  # svglib drops leading spaces
+        if words.strip():
+            parts.append(f'<text x="{x:.1f}" y="{y:.1f}" font-family="Times" font-size="{size}px">{words.strip()}</text>')
+        x += stringWidth(words.lstrip(), "Times-Roman", size)
+    return "".join(parts)
+
+
+@functools.cache
+def _leipzig_glyph(character: str) -> tuple[str, float]:
+    """(SVG outline at 1000 units per em, advance width) of a Leipzig glyph, from the data Verovio ships."""
+    import verovio
+
+    data = Path(verovio.__file__).parent / "data"
+    code = f"{ord(character):04X}"
+    outline = (data / "Leipzig" / f"{code}.xml").read_text()
+    advance = re.search(rf'<g c="{code}"[^>]*\bh-a-x="([\d.]+)"', (data / "Leipzig.xml").read_text()).group(1)
+    return outline, float(advance)
