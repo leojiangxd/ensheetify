@@ -1,4 +1,5 @@
 """MVP pipeline: decode -> estimate beats -> transcribe -> quantize to beats -> detect key -> export."""
+import functools
 import re
 import subprocess
 import tempfile
@@ -34,6 +35,8 @@ MAX_BEAT_OFFSET = 0.12  # largest constant beat-tracker offset searched, in beat
 # real repeated keys come back about as loud (measured on a rendered Bach Prelude in C: median 1.09x vs 0.81x)
 RETRIGGER_MAX_GAP_SECONDS = 0.05
 RETRIGGER_AMPLITUDE_RATIO = 0.9
+# beats closer than this x the median gap are checked for an extra beat (see drop_double_beats)
+CLOSE_BEATS_GAP = 0.6
 
 
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
@@ -62,15 +65,57 @@ def decode(audio_path: Path) -> Path:
 
 
 def estimate_beats(wav_path: Path) -> np.ndarray:
-    """Return the time in seconds of every detected beat (at least two)."""
-    import librosa
+    """Return the time in seconds of every detected beat (at least two).
 
-    samples, sample_rate = librosa.load(str(wav_path), sr=SAMPLE_RATE)
-    bpm, beat_times = librosa.beat.beat_track(y=samples, sr=sample_rate, units="time")
+    Uses beat_this, a neural beat tracker. librosa's tracker leaned towards ~120 bpm and took three
+    sixteenths as the beat in steady sixteenth runs (Bach's Prelude in C at 108 instead of 80 bpm),
+    which put the whole sheet in triplets.
+    """
+    import soundfile
+
+    beat_times, _downbeats = _beat_tracker()(str(wav_path))
     if len(beat_times) >= 2:
-        return np.asarray(beat_times, dtype=float)
-    bpm = float(np.atleast_1d(bpm)[0]) or 120.0  # no usable beats (e.g. silence): steady grid from the start
-    return np.arange(0.0, max(len(samples) / sample_rate, 120 / bpm) + 60 / bpm, 60 / bpm)
+        return drop_double_beats(np.asarray(beat_times, dtype=float))
+    beat_length = 0.5  # no usable beats (e.g. silence): steady 120 bpm grid from the start
+    return np.arange(0.0, max(soundfile.info(str(wav_path)).duration, 2 * beat_length) + beat_length, beat_length)
+
+
+def drop_double_beats(beat_times: np.ndarray) -> np.ndarray:
+    """Drop beats the tracker added: of two beats closer than CLOSE_BEATS_GAP x the median gap, one is extra when the
+    beats around them (previous kept, next) span only about two beats; keep the one nearest to where the beat is
+    expected (previous kept beat + median gap). When they span about three, both are real and one is just misplaced.
+
+    beat_this without its DBN post-processing (which needs madmom) sometimes reports a beat twice (~80 ms apart)
+    or adds one halfway between two beats (Bach's Prelude in C, ~99 s); each extra beat adds a quarter to the
+    sheet and shifts every later note. At a rest it may instead put a beat on an off-beat note half a beat late
+    (Für Elise, 65 s): dropping either of that pair would lose a beat instead.
+    """
+    if len(beat_times) < 3:
+        return beat_times
+    median_gap = float(np.median(np.diff(beat_times)))
+    kept = [beat_times[0]]
+    for index in range(1, len(beat_times)):
+        beat = beat_times[index]
+        close = beat - kept[-1] < CLOSE_BEATS_GAP * median_gap
+        if not close or len(kept) < 2 or index + 1 == len(beat_times):
+            kept.append(beat)
+            continue
+        if (beat_times[index + 1] - kept[-2]) / median_gap >= 2.5:  # room for both: a misplaced beat, not an extra one
+            kept.append(beat)
+            continue
+        expected = kept[-2] + median_gap
+        if abs(beat - expected) < abs(kept[-1] - expected):
+            kept[-1] = beat
+    return np.array(kept)
+
+
+@functools.cache
+def _beat_tracker():
+    """Load beat_this once per process (the API worker runs many songs); downloads its checkpoint on first use."""
+    import torch
+    from beat_this.inference import File2Beats
+
+    return File2Beats(checkpoint_path="final0", device="cuda" if torch.cuda.is_available() else "cpu", dbn=False)
 
 
 def extend_beats_back(beat_times: np.ndarray, first_note_seconds: float) -> np.ndarray:
@@ -117,7 +162,7 @@ def merge_retriggers(notes):
 def align_beats(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True) -> np.ndarray:
     """Shift the beats by the constant offset that best puts the note onsets on a grid.
 
-    librosa places beats consistently late (~50 ms on a rendered piano piece). Moving the beats themselves,
+    Beat trackers can place beats consistently early or late (librosa: ~50 ms on a rendered piano piece). Moving the beats themselves,
     not the notes, keeps the MIDI tempo map (built from these beats) in time with the audio.
     """
     beat_times = np.asarray(beat_times, dtype=float)
@@ -307,9 +352,8 @@ def export(score: stream.Score, out_dir: Path, stem: str, beat_times=None, title
     with tempfile.TemporaryDirectory() as tmp_dir:
         for page_number in range(1, toolkit.getPageCount() + 1):
             svg_path = Path(tmp_dir) / f"{page_number}.svg"
-            svg_text = re.sub(
-                r"<text [^>]*>\s*<tspan [^>]*\bx=.*?</text>", _flatten_text, toolkit.renderToSVG(page_number), flags=re.S
-            )
+            svg_text = re.sub(MUSIC_TEXT_PATTERN, _draw_music_text, toolkit.renderToSVG(page_number), flags=re.S)
+            svg_text = re.sub(r"<text [^>]*>\s*<tspan [^>]*\bx=.*?</text>", _flatten_text, svg_text, flags=re.S)
             # svglib applies px->pt twice to a nested <svg>, shrinking the score to 75%; merge the inner viewBox into the outer svg
             svg_text = re.sub(r'(<svg [^>]*?)>(\s*<desc>.*?</desc>.*?)<svg class="definition-scale"([^>]*?) (viewBox="[^"]*")>',
                               r'\1 \4>\2<g\3>', svg_text, count=1, flags=re.S)
@@ -339,7 +383,7 @@ def write_tempo_map(midi_path: Path, beat_times, quarter_count: float) -> None:
     ticks_per_beat = midi.ticks_per_beat
     beat_lengths = np.diff(beat_times)[: int(np.ceil(quarter_count))]
     lead_in = []
-    if beat_times[0] > 0:
+    if beat_times[0] >= 0.001:  # not float dust like 2e-17 from align_beats, which would give a tempo of 0
         quarters = int(np.ceil(beat_times[0] / 16))  # a MIDI tempo holds at most ~16.7 s per quarter
         lead_in = [(quarter * ticks_per_beat, mido.MetaMessage("set_tempo", tempo=round(beat_times[0] / quarters * 1e6)))
                    for quarter in range(quarters)]
@@ -383,3 +427,48 @@ def _flatten_text(match: re.Match) -> str:
     attribute_str = " ".join(f'{name}="{value}"' for name, value in attributes.items())
     text = "".join(content for _, content in tspans).strip()  # already XML-escaped by Verovio
     return f'<text {attribute_str} font-size="{tspans[0][0]}">{text}</text>'
+
+
+MUSIC_TEXT_PATTERN = r'<text ([^>]*)>((?:(?!</text>).)*?font-family="Leipzig"(?:(?!</text>).)*)</text>'
+
+
+def _draw_music_text(match: re.Match) -> str:
+    """Draw a <text> that mixes music-font (SMuFL, Leipzig) glyphs with words, e.g. the tempo mark "♩ = 158".
+
+    svglib has no SMuFL font, so the glyphs came out as empty boxes, and it drew every <tspan> at the text's x,
+    so the pieces sat on top of each other. Each glyph becomes its outline from Verovio's own Leipzig data (as
+    the noteheads already are) and each run of words its own <text>, laid out left to right.
+    """
+    from html import unescape
+
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    x = float(re.search(r'\bx="([^"]+)"', match.group(1)).group(1))
+    y = float(re.search(r'\by="([^"]+)"', match.group(1)).group(1))
+    parts = []
+    for attributes, content in re.findall(r'<tspan ([^>]*font-size="[^"]+"[^>]*)>([^<]*)</tspan>', match.group(2)):
+        size = float(re.search(r'font-size="([\d.]+)px"', attributes).group(1))
+        if 'font-family="Leipzig"' in attributes:
+            for character in unescape(content):
+                outline, advance = _leipzig_glyph(character)
+                parts.append(f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 1000})">{outline}</g>')
+                x += advance * size / 1000
+            continue
+        words = unescape(content)
+        x += stringWidth(" ", "Times-Roman", size) * (len(words) - len(words.lstrip()))  # svglib drops leading spaces
+        if words.strip():
+            parts.append(f'<text x="{x:.1f}" y="{y:.1f}" font-family="Times" font-size="{size}px">{words.strip()}</text>')
+        x += stringWidth(words.lstrip(), "Times-Roman", size)
+    return "".join(parts)
+
+
+@functools.cache
+def _leipzig_glyph(character: str) -> tuple[str, float]:
+    """(SVG outline at 1000 units per em, advance width) of a Leipzig glyph, from the data Verovio ships."""
+    import verovio
+
+    data = Path(verovio.__file__).parent / "data"
+    code = f"{ord(character):04X}"
+    outline = (data / "Leipzig" / f"{code}.xml").read_text()
+    advance = re.search(rf'<g c="{code}"[^>]*\bh-a-x="([\d.]+)"', (data / "Leipzig.xml").read_text()).group(1)
+    return outline, float(advance)
