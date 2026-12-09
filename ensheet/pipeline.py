@@ -3,6 +3,7 @@ import functools
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
@@ -54,23 +55,47 @@ BEATS_PER_BAR = 4  # the sheet is written in 4/4; a held left-hand chord is stru
 ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
 
 
+@dataclass
+class Analysis:
+    """What the pipeline hears in the audio, before any level-specific choice: notes and beats."""
+    notes: list[tuple[float, float, int, float]]  # (start s, end s, MIDI pitch, amplitude 0-1)
+    beats: np.ndarray  # seconds, as tracked (render extends and aligns them)
+    stems: dict[str, list] | None = None  # notes per separated stem, for arrange_for_piano; None: the mix only
+
+
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
         title: str | None = None, separation: str | None = None, arrange: bool = False) -> list[Path]:
     """separation: a Demucs model from SEPARATION_MODELS to transcribe each pitched stem on its own, None for the mix.
     arrange: write a melody-and-accompaniment piano part (arrange_for_piano) instead of every note heard."""
-    wav_path = decode(audio_path)
-    stems = separate(audio_path, separation) if separation else [wav_path]
-    notes_by_stem = {stem.stem: merge_retriggers(transcribe(stem)) for stem in stems}
-    notes = drop_stem_duplicates(list(notes_by_stem.values()))
-    beat_times = extend_beats_back(estimate_beats(wav_path), min((start for start, _, _, _ in notes), default=0.0))
+    analysis = analyze(decode(audio_path), separation=separation, source_path=audio_path)
+    return render(analysis, out_dir, audio_path.stem, grid_subdivision, tuplets, title, arrange)
+
+
+def analyze(wav_path: Path, notes=None, beats=None, separation: str | None = None,
+            source_path: Path | None = None) -> Analysis:
+    """Transcribe and track beats. Passing notes or beats skips that stage: eval.ablate feeds in the truth's, to see
+    how much of the error each stage causes. Separation splits source_path (the original, stereo) when given."""
+    stems = None
+    if notes is None:
+        stem_paths = separate(source_path or wav_path, separation) if separation else [wav_path]
+        stems = {path.stem: merge_retriggers(transcribe(path)) for path in stem_paths}
+        notes = drop_stem_duplicates(list(stems.values()))
+    beats = estimate_beats(wav_path) if beats is None else np.asarray(beats, dtype=float)
+    return Analysis(list(notes), beats, stems)
+
+
+def render(analysis: Analysis, out_dir: Path, stem: str, grid_subdivision: int = 16, tuplets: bool = True,
+           title: str | None = None, arrange: bool = False) -> list[Path]:
+    notes = analysis.notes
+    beat_times = extend_beats_back(analysis.beats, min((start for start, _, _, _ in notes), default=0.0))
     beat_times = align_beats(notes, beat_times, grid_subdivision, tuplets)
     right_hand = None
     if arrange:
-        melody, accompaniment = arrange_for_piano(notes_by_stem, beat_times)
+        melody, accompaniment = arrange_for_piano(analysis.stems or {"mix": notes}, beat_times)
         notes, right_hand = melody + accompaniment, [True] * len(melody) + [False] * len(accompaniment)
     score = quantize(notes, beat_times, grid_subdivision, tuplets, right_hand)
     apply_key(score)
-    return export(score, out_dir, audio_path.stem, beat_times, title)
+    return export(score, out_dir, stem, beat_times, title)
 
 
 def decode(audio_path: Path) -> Path:
