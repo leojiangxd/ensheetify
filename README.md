@@ -26,14 +26,15 @@ Accuracy test: drop a score into `tests/data/truth/piano/` (solo piano) or `test
 
 Report card: `uv run python -m eval.report --jobs 3 [--compare eval/baseline.json]` scores every truth song (onset F1, melody F1, beat F, chord accuracy, notation) and a rubato variant of each rendered score. `uv run python -m eval.fetch_swd` adds the 24 real voice-and-piano recordings of the [Schubert Winterreise Dataset](https://zenodo.org/records/10839767) (CC BY 3.0) to the git-ignored `tests/data/truth/real/private/`. `uv run python -m eval.ablate` swaps in the truth's beats and/or notes to show which stage causes the errors. On Windows: fluidsynth from its [releases](https://github.com/FluidSynth/fluidsynth/releases) on PATH, `winget install Musescore.Musescore`.
 
-To run the web app, start the API and the frontend (Node 22+) in two terminals:
+To run the web app, start the API, a worker and the frontend (Node 22+) in three terminals:
 
 ```sh
 uv run uvicorn api.app:app --reload     # http://127.0.0.1:8000, stores everything in data/ (git-ignored)
+uv run python -m api.worker             # runs queued songs through the pipeline; start more for more throughput
 cd web && npm install && npm run dev    # http://127.0.0.1:5173, proxies /api to the API
 ```
 
-The API is a lean MVP: FastAPI with SQLite, files on local disk, and one background worker thread that runs the pipeline below. Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
+The API is a lean MVP: FastAPI with SQLite, files on local disk, and separate worker processes that claim queued jobs from the database and run the pipeline below (a job whose worker dies is queued again after 3 minutes). Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
 
 The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
 

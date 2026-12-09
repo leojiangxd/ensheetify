@@ -13,12 +13,8 @@ USER = {"name": "Ada", "email": "ada@example.com", "password": "correct horse"}
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
-    queued: list[str] = []
-    monkeypatch.setattr(worker, "enqueue", queued.append)
     db.init()
-    client = TestClient(app)  # no `with`: skips the lifespan, so no real worker thread starts
-    client.queued = queued
-    return client
+    return TestClient(app)
 
 
 def register(client, **overrides):
@@ -63,7 +59,7 @@ def test_job_validation(client):
     assert submit(client, {"level": "6", "url": "https://youtu.be/abc"}).status_code == 400
     assert submit(client, {"url": "https://example.com/watch?v=abc"}).status_code == 400
     assert submit(client, files={"file": ("empty.mp3", b"", "audio/mpeg")}).json()["detail"] == "That file is empty."
-    assert client.queued == []
+    assert db.next_queued() is None
 
 
 def test_upload_is_stored_safely_and_queued(client):
@@ -73,7 +69,7 @@ def test_upload_is_stored_safely_and_queued(client):
     job = response.json()
     assert (job["title"], job["status"], job["source_kind"], job["level"]) == ("evil name", "queued", "file", 3)
     assert [p.name for p in db.job_dir(job["id"]).iterdir()] == ["source.mp3"]
-    assert client.queued == [job["id"]]
+    assert db.next_queued() == job["id"]
     assert [j["id"] for j in client.get("/api/jobs").json()] == [job["id"]]
 
 
@@ -118,7 +114,7 @@ def test_worker_failure_is_reported_and_retryable(client, monkeypatch):
     assert (job["status"], job["error"]) == ("failed", "This file couldn't be read as audio.")
 
     assert client.post(f"/api/jobs/{job_id}/retry").json()["status"] == "queued"
-    assert client.queued[-1] == job_id
+    assert db.next_queued() == job_id
     assert client.post(f"/api/jobs/{job_id}/retry").status_code == 409  # only failed jobs
 
 
@@ -158,3 +154,15 @@ def test_name_rename_and_delete(client, monkeypatch):
     assert client.delete(f"/api/jobs/{job['id']}").status_code == 204
     assert client.get(f"/api/jobs/{job['id']}").status_code == 404
     assert not db.job_dir(job["id"]).exists()
+
+
+def test_job_is_claimed_once_and_requeued_when_its_worker_dies(client):
+    register(client)
+    job_id = submit(client, {"url": "https://youtu.be/abc"}).json()["id"]
+    assert db.claim(job_id) and not db.claim(job_id)  # a second worker can't take it
+    assert db.next_queued() is None
+
+    db.requeue_stale("2000-01-01T00:00:00+00:00")  # heartbeat is recent: still running
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "arranging"
+    db.requeue_stale("2999-01-01T00:00:00+00:00")  # no heartbeat since: the worker died
+    assert db.next_queued() == job_id
