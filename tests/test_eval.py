@@ -56,3 +56,13 @@ def test_swd_measure_positions_with_pickup():
     measures = list(part.getElementsByClass("Measure"))
     # SWD: 0.75 in a 2/4 pickup bar is a quarter of a full bar (half a quarter) before bar 1; 1.5 is halfway through bar 1
     assert measures_to_quarters(np.array([0.75, 1.0, 1.5, 2.0]), measures).tolist() == [0.0, 0.5, 1.5, 2.5]
+
+
+def test_output_downbeats_skip_pickup_and_follow_the_audio(tmp_path):
+    beat_times = np.arange(0.5, 12.5)  # first beat 0.5 s in: the MIDI starts with a silent lead-in
+    notes = [(start, start + 0.4, 72, 0.7) for start in beat_times[:-1]]
+    score = quantize(notes, beat_times, bar_beats=3, pickup_beats=1)
+    score.write("musicxml", fp=tmp_path / "t.musicxml")
+    midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
+    write_tempo_map(midi_path, beat_times, float(score.highestTime))
+    assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)  # bars at beats 1, 4, 7, 10

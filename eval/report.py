@@ -16,7 +16,7 @@ from eval import metrics
 from eval.truth import OUT, Truth, all_truths
 
 COLUMNS = {  # metric -> column header
-    "onset_f1": "onset F1", "melody_f1": "melody F1", "beat_f": "beat F", "chord_acc": "chords",
+    "onset_f1": "onset F1", "melody_f1": "melody F1", "beat_f": "beat F", "downbeat_f": "downbeat F", "chord_acc": "chords",
     "notation": "notation", "playable_pct": "playable",
 }
 

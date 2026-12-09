@@ -29,6 +29,7 @@ class Output:
         midi = pretty_midi.PrettyMIDI(str(midi_path))
         self.intervals, self.pitches, self.quarters, self.melody = midi_notes(midi)  # first part is the right hand
         self.beats = _beats(midi_path, midi)
+        self.downbeats = _downbeats(midi_path.with_suffix(".musicxml"), midi, self.quarters)
 
 
 def _beats(midi_path: Path, midi) -> np.ndarray:
@@ -41,6 +42,22 @@ def _beats(midi_path: Path, midi) -> np.ndarray:
     phase = tempo_ticks[-1] % midi.resolution if tempo_ticks else 0
     last_tick = midi.time_to_tick(midi.get_end_time())
     return np.array([midi.tick_to_time(tick) for tick in range(phase, last_tick + 1, midi.resolution)])
+
+
+def _downbeats(musicxml_path: Path, midi, midi_quarters: np.ndarray) -> np.ndarray:
+    """Our sheet's bar lines in seconds (a pickup bar's start is not a downbeat). The MIDI has no bars, so the
+    MusicXML's are moved onto the MIDI's quarter grid by the offset between the first note in each."""
+    from music21 import converter
+
+    if not musicxml_path.is_file() or not len(midi_quarters):
+        return np.array([])
+    score = converter.parse(str(musicxml_path))
+    notes = score.flatten().notes
+    if not notes:
+        return np.array([])
+    shift = midi_quarters.min() - float(notes[0].offset)
+    bars = [float(m.offset) for m in score.parts[0].getElementsByClass("Measure") if not m.paddingLeft]
+    return np.array([midi.tick_to_time(round((bar + shift) * midi.resolution)) for bar in bars if bar + shift >= 0])
 
 
 def _absolute(track):
@@ -59,11 +76,11 @@ def onset_f1(truth: Truth, output: Output) -> tuple[float, float, float]:
     return precision, recall, f1
 
 
-def melody_f1(truth: Truth, output: Output) -> float:
+def melody_f1(truth: Truth, output: Output) -> float | None:
     """Onset + pitch F1 of the truth melody against our right hand's top line, ignoring the octave: an arrangement
     may move the melody by octaves (a baritone line sung below middle C belongs in the right hand's treble)."""
     if not truth.melody.any():
-        return 0.0
+        return None
     _, _, f1, _ = mir_eval.transcription.precision_recall_f1_overlap(
         truth.intervals[truth.melody], _hz(60 + truth.pitches[truth.melody] % 12),
         output.intervals[output.melody], _hz(60 + output.pitches[output.melody] % 12),
@@ -163,7 +180,8 @@ def score(truth: Truth, midi_path: Path) -> dict:
     return {
         "onset_f1": f1, "onset_precision": precision, "onset_recall": recall,
         "melody_f1": melody_f1(truth, output),
-        "beat_f": beat_f(truth.beats, output.beats),
+        "beat_f": beat_f(truth.beats, output.beats) if len(truth.beats) > 1 else None,
+        "downbeat_f": beat_f(truth.downbeats, output.downbeats) if len(truth.downbeats) > 1 and len(output.downbeats) else None,
         "chord_acc": chord_accuracy(truth, output),
         "notation": notation(truth, output),
         "playable_pct": playable_pct(output),
