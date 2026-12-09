@@ -21,6 +21,7 @@ dependencies = [
     # resampy (via basic-pitch) imports pkg_resources without declaring it; setuptools 81 removed it
     "setuptools<81",
     "beat-this>=1.1.0",
+    "demucs>=4.0.1",
 ]
 
 [project.scripts]

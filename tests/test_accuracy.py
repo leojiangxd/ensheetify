@@ -16,8 +16,12 @@ Categories, each with its own floors so a change can't trade one for the other u
 - band/: rendered with a General MIDI SoundFont, by default TimGM6mb.sf2 shipped with pretty-midi
   (or $ENSHEET_BAND_SOUNDFONT); each part plays with its instrument's MIDI program, percussion as drums
 
+Each song runs once per pipeline variant in $ENSHEET_SEPARATIONS (comma-separated, default all): "none" is the
+mix transcribed as one, "htdemucs" / "htdemucs_6s" split it with Demucs first (4 or 6 stems). Compare their
+report lines; e.g. `ENSHEET_SEPARATIONS=none pytest` runs only the plain pipeline.
+
 Needs `fluidsynth` on PATH (`brew install fluid-synth`). Run with `pytest tests/test_accuracy.py -s` to see the scores;
-the rendered audio and the pipeline's output for each song are kept in tests/out/<category>/.
+the rendered audio is kept in tests/out/<category>/ and the pipeline output per variant in tests/out/<category>/<variant>/.
 """
 import os
 import shutil
@@ -30,7 +34,7 @@ import numpy as np
 import pretty_midi
 import pytest
 
-from ensheet.pipeline import MAX_DURATION_SECONDS, run
+from ensheet.pipeline import MAX_DURATION_SECONDS, SEPARATION_MODELS, run
 
 DATA = Path(__file__).parent / "data"
 OUT = Path(__file__).parent / "out"  # rendered audio + pipeline output per song, overwritten each run
@@ -47,6 +51,7 @@ MIN_ONSET_F1 = {"piano": 0.5, "band": 0.5}
 MIN_BEAT_F = {"piano": 0.8, "band": 0.8}
 MIN_NOTATION = {"piano": 0.8, "band": 0.8}
 NOTATION_WINDOW_QUARTERS = 8  # two bars of 4/4
+SEPARATIONS = os.environ.get("ENSHEET_SEPARATIONS", ",".join(("none",) + SEPARATION_MODELS)).split(",")
 
 TRUTHS = sorted(
     (category, path) for category in SOUNDFONTS for path in (DATA / "truth" / category).rglob("*")  # includes private/ (git-ignored, for scores that can't be shared)
@@ -128,8 +133,9 @@ def _notation_accuracy(truth_quarters: np.ndarray, our_quarters: np.ndarray) -> 
 
 @pytest.mark.skipif(not TRUTHS, reason="no truth scores in tests/data/truth/piano or tests/data/truth/band")
 @pytest.mark.skipif(shutil.which("fluidsynth") is None, reason="fluidsynth not on PATH (brew install fluid-synth)")
+@pytest.mark.parametrize("separation", SEPARATIONS)
 @pytest.mark.parametrize("category, truth_path", TRUTHS, ids=[str(path.relative_to(DATA / "truth").with_suffix("")) for _, path in TRUTHS])
-def test_matches_truth(category, truth_path):
+def test_matches_truth(category, truth_path, separation):
     soundfont = SOUNDFONTS[category]
     if not soundfont.is_file():
         pytest.skip(f"no {category} SoundFont at {soundfont}")
@@ -138,7 +144,10 @@ def test_matches_truth(category, truth_path):
     truth_midi = _truth_midi(truth_path, out_dir)
     audio_path = out_dir / f"{truth_path.stem}.wav"
     _render(truth_midi, audio_path, soundfont)
-    output_midi = next(path for path in run(audio_path, out_dir) if path.suffix == ".mid")
+    result_dir = out_dir / separation
+    result_dir.mkdir(exist_ok=True)
+    outputs = run(audio_path, result_dir, separation=None if separation == "none" else separation)
+    output_midi = next(path for path in outputs if path.suffix == ".mid")
     truth_intervals, truth_pitches, truth_quarters = _notes(truth_midi)
     output_intervals, output_pitches, output_quarters = _notes(output_midi)
 
@@ -147,7 +156,7 @@ def test_matches_truth(category, truth_path):
         onset_tolerance=ONSET_TOLERANCE_SECONDS, offset_ratio=None,  # onsets + pitch only
     )
     report = (
-        f"\n{category}/{truth_path.stem}: precision {precision:.2f}  recall {recall:.2f}  F1 {f1:.2f}  "
+        f"\n{category}/{truth_path.stem} [{separation}]: precision {precision:.2f}  recall {recall:.2f}  F1 {f1:.2f}  "
         f"notes {len(output_pitches)} vs {len(truth_pitches)} true  "
         f"re-hits {_rehits(output_intervals, output_pitches)} vs {_rehits(truth_intervals, truth_pitches)} true"
     )

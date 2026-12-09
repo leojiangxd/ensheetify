@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from music21 import tempo
 
-from ensheet.pipeline import align_beats, drop_double_beats, extend_beats_back, merge_retriggers, quantize, write_tempo_map
+from ensheet.pipeline import align_beats, arrange_for_piano, drop_double_beats, drop_stem_duplicates, extend_beats_back, merge_retriggers, quantize, write_tempo_map
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
@@ -94,6 +94,13 @@ def test_merge_retriggers():
     ]
 
 
+def test_drop_stem_duplicates():
+    bass = [(0.0, 1.0, 40, 0.9), (1.0, 2.0, 43, 0.8)]
+    other = [(0.02, 0.5, 40, 0.3), (1.0, 1.5, 64, 0.7), (1.5, 2.0, 40, 0.5)]  # leaked bass at 0.02, real notes after
+    assert drop_stem_duplicates([bass, other]) == [(0.0, 1.0, 40, 0.9), (1.0, 1.5, 64, 0.7), (1.0, 2.0, 43, 0.8), (1.5, 2.0, 40, 0.5)]
+    assert drop_stem_duplicates([other]) is other
+
+
 def test_quantize_no_tuplets():
     notes = [(beat + step / 3, beat + step / 3 + 0.2, 72, 0.7) for beat in range(4) for step in range(3)]
     onsets = _onsets(quantize(notes, STEADY_60_BPM, tuplets=False))
@@ -144,3 +151,24 @@ def test_extend_beats_back_covers_intro():
     assert extended[0] <= 0.3 < extended[1] and np.allclose(np.diff(extended[:18]), 1.0)
     assert np.array_equal(extended[-5:], beat_times)
     assert extend_beats_back(beat_times, first_note_seconds=17.5) is beat_times
+
+
+def test_arrange_for_piano():
+    beats = np.arange(0.0, 9.0)  # 60 bpm, two bars
+    vocals = [(0.0, 2.0, 52, 0.7), (0.02, 1.0, 64, 0.2), (2.0, 3.0, 55, 0.7), (3.0, 4.0, 91, 0.7), (4.0, 8.0, 57, 0.7)]  # 0.02: a quiet overtone; 91: two octaves too high
+    bass = [(0.0, 4.0, 48, 0.8), (4.0, 8.0, 45, 0.8)]  # C, then A
+    other = [(0.0, 4.0, pitch, 0.5) for pitch in (60, 64, 67)] + [(4.0, 8.0, pitch, 0.5) for pitch in (57, 60, 64)]
+    stems = {"vocals": vocals, "bass": bass, "other": other}
+    melody, left = arrange_for_piano(stems, beats)
+    # one line, the loud notes, moved up an octave to sit near C5
+    assert [(start, end, pitch) for start, end, pitch, _ in melody] == [(0.0, 2.0, 64), (2.0, 3.0, 67), (3.0, 4.0, 91 - 24 + 12), (4.0, 8.0, 69)]
+    # C major held through bar 1 (bass in C2-B2, E and G above), A minor for bar 2; at most 3 notes within a 10th
+    chords = {}
+    for start, end, pitch, _ in left:
+        chords.setdefault((start, end), []).append(pitch)
+    assert chords == {(0.0, 4.0): [36, 40, 43], (4.0, 8.0): [45, 48, 52]}
+    hands = [hand.flatten().notes for hand in quantize(melody + left, beats, right_hand=[True] * len(melody) + [False] * len(left)).parts]
+    assert [[element.pitches[0].midi for element in hand] for hand in hands] == [[64, 67, 79, 69], [36, 45]]
+    # without stems the melody is the top of everything and the bass the low notes
+    melody, left = arrange_for_piano({"audio": sorted(bass + other + [(0.0, 4.0, 72, 0.7), (4.0, 8.0, 76, 0.7)])}, beats)
+    assert [pitch for _, _, pitch, _ in melody] == [72, 76] and min(pitch for _, _, pitch, _ in left) == 36

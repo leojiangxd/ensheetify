@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from ensheet.pipeline import run
+from ensheet.pipeline import SEPARATION_MODELS, run
 
 
 def main() -> None:
@@ -11,10 +11,14 @@ def main() -> None:
     parser.add_argument("--grid", type=int, default=16, choices=[4, 8, 16, 32],
                         help="finest plain note value (16 = sixteenths); triplets etc. are picked per beat")
     parser.add_argument("--no-tuplets", action="store_true", help="only plain divisions: no triplets, quintuplets...")
+    parser.add_argument("--separate", choices=SEPARATION_MODELS,
+                        help="split instruments with this Demucs model and transcribe each on its own (drums skipped)")
+    parser.add_argument("--arrange", action="store_true",
+                        help="melody in the right hand, bass and chords in the left, instead of every note heard")
     args = parser.parse_args()
     if not args.audio.is_file():
         parser.error(f"no such file: {args.audio}")
-    for output_path in run(args.audio, args.out, args.grid, not args.no_tuplets):
+    for output_path in run(args.audio, args.out, args.grid, not args.no_tuplets, separation=args.separate, arrange=args.arrange):
         print(output_path)
 
 
