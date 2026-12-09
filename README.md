@@ -24,6 +24,8 @@ uv run pytest
 
 Accuracy test: drop a score into `tests/data/truth/piano/` (solo piano) or `tests/data/truth/band/` (multi-instrument): MusicXML (`.musicxml`, `.mxl`) or MuseScore (`.mscz`), e.g. from musescore.com or IMSLP. `tests/test_accuracy.py` plays it back to MIDI with MuseScore (`brew install --cask musescore`), renders that to audio with `fluidsynth` (`brew install fluid-synth`) using `tests/data/piano.sf2` for piano and pretty-midi's General MIDI SoundFont for band songs, runs the pipeline on the audio and checks onset F1, beat accuracy and whether notes are written at the same place in the bar as in the score. A plain `.mid` truth only gets onset F1. Each category has its own floors. Run `uv run pytest tests/test_accuracy.py -s` to see the scores; the rendered audio and output are kept in `tests/out/`.
 
+Report card: `uv run python -m eval.report --jobs 3 [--compare eval/baseline.json]` scores every truth song (onset F1, melody F1, beat F, chord accuracy, notation) and a rubato variant of each rendered score. `uv run python -m eval.fetch_swd` adds the 24 real voice-and-piano recordings of the [Schubert Winterreise Dataset](https://zenodo.org/records/10839767) (CC BY 3.0) to the git-ignored `tests/data/truth/real/private/`. `uv run python -m eval.ablate` swaps in the truth's beats and/or notes to show which stage causes the errors. On Windows: fluidsynth from its [releases](https://github.com/FluidSynth/fluidsynth/releases) on PATH, `winget install Musescore.Musescore`.
+
 To run the web app, start the API and the frontend (Node 22+) in two terminals:
 
 ```sh

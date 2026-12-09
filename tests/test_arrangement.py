@@ -23,7 +23,7 @@ import pretty_midi
 import pytest
 
 from ensheet.pipeline import run
-from test_accuracy import OUT, SOUNDFONTS, _render
+from eval.truth import OUT, PIANO_SOUNDFONT, render
 
 RECORDINGS = sorted(
     path for path in (Path(__file__).parent / "data" / "audio").glob("*")
@@ -78,15 +78,15 @@ def _playable_share(midi: pretty_midi.PrettyMIDI) -> float:
 @pytest.mark.parametrize("variant", VARIANTS)
 @pytest.mark.parametrize("recording", RECORDINGS, ids=[path.stem for path in RECORDINGS])
 def test_arrangement(recording, variant):
-    if not SOUNDFONTS["piano"].is_file():
-        pytest.skip(f"no piano SoundFont at {SOUNDFONTS['piano']}")
+    if not PIANO_SOUNDFONT.is_file():
+        pytest.skip(f"no piano SoundFont at {PIANO_SOUNDFONT}")
     out_dir = OUT / "recordings" / variant
     out_dir.mkdir(parents=True, exist_ok=True)
     arrange, _, separation = variant.partition("+")
     outputs = run(recording, out_dir, separation=separation or None, arrange=arrange == "arranged")
     midi_path = next(path for path in outputs if path.suffix == ".mid")
     rendered_path = out_dir / f"{recording.stem}.piano.wav"
-    _render(midi_path, rendered_path, SOUNDFONTS["piano"])
+    render(midi_path, rendered_path, PIANO_SOUNDFONT)
 
     midi = pretty_midi.PrettyMIDI(str(midi_path))
     original, ours = _beat_chromas(recording, rendered_path, midi.get_beats())  # our MIDI's beats are our beat grid
