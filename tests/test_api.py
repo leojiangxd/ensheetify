@@ -174,7 +174,7 @@ def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_pat
     transcribed = []
     monkeypatch.setattr(pipeline, "decode", lambda source: wav)
     monkeypatch.setattr(pipeline, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
-    monkeypatch.setattr(pipeline, "estimate_beats", lambda wav_path: pipeline.np.arange(0.0, 4.0))
+    monkeypatch.setattr(pipeline, "estimate_beats", lambda wav_path: (pipeline.np.arange(0.0, 4.0), pipeline.np.array([0.0])))
     monkeypatch.setattr(pipeline, "render", lambda analysis, *args: [])
     register(client)
     for level in ("2", "4"):

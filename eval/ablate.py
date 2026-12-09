@@ -3,8 +3,8 @@ The stage whose oracle helps most is where the error comes from.
 
     uv run python -m eval.ablate [--songs NAME...] [--out tests/out/ablation.json] [--jobs N]
 
-Runs every song through {tracked, truth} beats x {transcribed, truth} notes. Truth notes keep their pitches and
-times and get a fixed amplitude; truth beats are the score's quarter beats in the recording's time.
+Runs every song through {tracked, truth} beats and downbeats x {transcribed, truth} notes, plus truth downbeats
+alone. Truth notes keep their pitches and times and get a fixed amplitude; truth beats are the score's beats.
 """
 import argparse
 import json
@@ -16,11 +16,12 @@ from eval.report import COLUMNS, aggregate, print_table
 from eval.truth import OUT, Truth, all_truths
 
 ORACLE_AMPLITUDE = 0.6
-CELLS = {  # cell name -> (truth beats, truth notes)
-    "tracked beats, transcribed notes": (False, False),
-    "truth beats, transcribed notes": (True, False),
-    "tracked beats, truth notes": (False, True),
-    "truth beats, truth notes": (True, True),
+CELLS = {  # cell name -> (truth beats, truth downbeats, truth notes)
+    "tracked beats, transcribed notes": (False, False, False),
+    "truth downbeats only": (False, True, False),
+    "truth beats, transcribed notes": (True, True, False),
+    "tracked beats, truth notes": (False, False, True),
+    "truth beats, truth notes": (True, True, True),
 }
 
 
@@ -32,9 +33,10 @@ def ablate(truth: Truth) -> dict[str, dict]:
     truth_notes = [(float(start), float(end), int(pitch), ORACLE_AMPLITUDE)
                    for (start, end), pitch in zip(truth.intervals, truth.pitches)]
     results = {}
-    for cell, (oracle_beats, oracle_notes) in CELLS.items():
+    for cell, (oracle_beats, oracle_downbeats, oracle_notes) in CELLS.items():
         analysis = analyze(wav_path, notes=truth_notes if oracle_notes else estimated.notes,
-                           beats=truth.beats if oracle_beats else estimated.beats)
+                           beats=truth.beats if oracle_beats else estimated.beats,
+                           downbeats=truth.downbeats if oracle_downbeats else estimated.downbeats)
         out_dir = OUT / "ablation" / truth.name.replace("/", "_") / cell.replace(", ", "_").replace(" ", "-")
         midi_path = next(path for path in render(analysis, out_dir, truth.audio.stem) if path.suffix == ".mid")
         scores = metrics.score(truth, midi_path)

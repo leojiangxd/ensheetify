@@ -53,10 +53,15 @@ BASS_LOUDNESS_SHARE = 0.5  # the bass note is the lowest sounding at least this 
 CHORD_TONE_SHARE = 0.3  # a pitch class joins the left-hand chord when it sounds at least this x the beat's strongest
 CHORD_TONES = 2  # besides the bass
 QUIET_BEAT_SHARE = 0.1  # a beat with less sound than this x the median beat is a left-hand rest
-BEATS_PER_BAR = 4  # the sheet is written in 4/4; a held left-hand chord is struck again each bar
 ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
 BEAT_CHECKPOINT = "final0"
-ANALYSIS_VERSION = 1  # bump when analyze's output changes for the same audio and models, so cached results are redone
+ANALYSIS_VERSION = 2  # bump when analyze's output changes for the same audio and models, so cached results are redone
+# beat_this without its DBN (needs madmom) reports noisy downbeats: on Winterreise song 5 (3/4) only 40% of bars
+# are 3 beats long. So each meter is scored by how many downbeats sit on one bar phase within windows of
+# METER_WINDOW_BEATS (a dropped or added beat shifts the phase only locally): 20 of 24 Winterreise songs get a
+# right meter and no duple song comes out triple, against 17 for always-4/4. Under MIN_DOWNBEATS: 4/4.
+MIN_DOWNBEATS = 4
+METER_WINDOW_BEATS = 12
 
 
 @dataclass
@@ -64,6 +69,7 @@ class Analysis:
     """What the pipeline hears in the audio, before any level-specific choice: notes and beats."""
     notes: list[tuple[float, float, int, float]]  # (start s, end s, MIDI pitch, amplitude 0-1)
     beats: np.ndarray  # seconds, as tracked (render extends and aligns them)
+    downbeats: np.ndarray  # seconds, each one of the beats
     stems: dict[str, list] | None = None  # notes per separated stem, for arrange_for_piano; None: the mix only
 
 
@@ -93,24 +99,30 @@ def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = Non
     if path.is_file():
         cached = json.loads(path.read_text())
         stems = {name: [tuple(note_event) for note_event in notes] for name, notes in cached["stems"].items()}
-        return Analysis(drop_stem_duplicates(list(stems.values())), np.array(cached["beats"]), stems)
+        return Analysis(drop_stem_duplicates(list(stems.values())), np.array(cached["beats"]),
+                        np.array(cached["downbeats"]), stems)
     analysis = analyze(wav_path, separation=separation, source_path=source_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist()}))
+    path.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist(),
+                                "downbeats": analysis.downbeats.tolist()}))
     return analysis
 
 
-def analyze(wav_path: Path, notes=None, beats=None, separation: str | None = None,
+def analyze(wav_path: Path, notes=None, beats=None, downbeats=None, separation: str | None = None,
             source_path: Path | None = None) -> Analysis:
-    """Transcribe and track beats. Passing notes or beats skips that stage: eval.ablate feeds in the truth's, to see
-    how much of the error each stage causes. Separation splits source_path (the original, stereo) when given."""
+    """Transcribe and track beats. Passing notes, beats or downbeats skips that stage: eval.ablate feeds in the
+    truth's, to see how much of the error each stage causes. Separation splits source_path (the original, stereo)
+    when given."""
     stems = None
     if notes is None:
         stem_paths = separate(source_path or wav_path, separation) if separation else [wav_path]
         stems = {path.stem: merge_retriggers(transcribe(path)) for path in stem_paths}
         notes = drop_stem_duplicates(list(stems.values()))
-    beats = estimate_beats(wav_path) if beats is None else np.asarray(beats, dtype=float)
-    return Analysis(list(notes), beats, stems)
+    if beats is None or downbeats is None:
+        tracked_beats, tracked_downbeats = estimate_beats(wav_path)
+        beats = tracked_beats if beats is None else beats
+        downbeats = tracked_downbeats if downbeats is None else downbeats
+    return Analysis(list(notes), np.asarray(beats, dtype=float), np.asarray(downbeats, dtype=float), stems)
 
 
 def render(analysis: Analysis, out_dir: Path, stem: str, grid_subdivision: int = 16, tuplets: bool = True,
@@ -118,11 +130,12 @@ def render(analysis: Analysis, out_dir: Path, stem: str, grid_subdivision: int =
     notes = analysis.notes
     beat_times = extend_beats_back(analysis.beats, min((start for start, _, _, _ in notes), default=0.0))
     beat_times = align_beats(notes, beat_times, grid_subdivision, tuplets)
+    bar_beats, pickup_beats = infer_meter(analysis.downbeats, beat_times)
     right_hand = None
     if arrange:
-        melody, accompaniment = arrange_for_piano(analysis.stems or {"mix": notes}, beat_times)
+        melody, accompaniment = arrange_for_piano(analysis.stems or {"mix": notes}, beat_times, bar_beats, pickup_beats)
         notes, right_hand = melody + accompaniment, [True] * len(melody) + [False] * len(accompaniment)
-    score = quantize(notes, beat_times, grid_subdivision, tuplets, right_hand)
+    score = quantize(notes, beat_times, grid_subdivision, tuplets, bar_beats, pickup_beats, right_hand)
     apply_key(score)
     return export(score, out_dir, stem, beat_times, title)
 
@@ -189,8 +202,8 @@ def _torch_device() -> str:
     return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 
-def estimate_beats(wav_path: Path) -> np.ndarray:
-    """Return the time in seconds of every detected beat (at least two).
+def estimate_beats(wav_path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return the times in seconds of every detected beat (at least two) and of the downbeats among them.
 
     Uses beat_this, a neural beat tracker. librosa's tracker leaned towards ~120 bpm and took three
     sixteenths as the beat in steady sixteenth runs (Bach's Prelude in C at 108 instead of 80 bpm),
@@ -198,11 +211,16 @@ def estimate_beats(wav_path: Path) -> np.ndarray:
     """
     import soundfile
 
-    beat_times, _downbeats = _beat_tracker()(str(wav_path))
+    beat_times, downbeats = _beat_tracker()(str(wav_path))
     if len(beat_times) >= 2:
-        return drop_double_beats(np.asarray(beat_times, dtype=float))
+        beat_times = drop_double_beats(np.asarray(beat_times, dtype=float))
+        if not len(downbeats):
+            return beat_times, np.array([])
+        # a downbeat whose beat was dropped as a double moves to the beat kept in its place
+        return beat_times, beat_times[np.unique(np.abs(beat_times[:, None] - np.asarray(downbeats)[None]).argmin(axis=0))]
     beat_length = 0.5  # no usable beats (e.g. silence): steady 120 bpm grid from the start
-    return np.arange(0.0, max(soundfile.info(str(wav_path)).duration, 2 * beat_length) + beat_length, beat_length)
+    beat_times = np.arange(0.0, max(soundfile.info(str(wav_path)).duration, 2 * beat_length) + beat_length, beat_length)
+    return beat_times, np.array([])
 
 
 def drop_double_beats(beat_times: np.ndarray) -> np.ndarray:
@@ -300,20 +318,21 @@ def drop_stem_duplicates(notes_per_stem):
     return sorted(kept)
 
 
-def arrange_for_piano(notes_by_stem, beat_times):
+def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beats: int = 0):
     """Return (right-hand melody, left-hand accompaniment) note events for a playable piano part.
 
     Right hand: one melody line, from the vocals stem when there is one with notes in it, else the top of
     everything heard. Left hand, per beat: the bass note (bass stem, else the low notes) and up to CHORD_TONES
     pitch classes that sound most in that beat, voiced within a 10th above it; held while the beat's chord
-    repeats, struck again each bar. Drums are not in notes_by_stem (separate leaves them out).
+    repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
+    notes_by_stem (separate leaves them out).
     """
     beat_times = np.asarray(beat_times, dtype=float)
     everything = drop_stem_duplicates(list(notes_by_stem.values()))
     vocals = notes_by_stem.get("vocals", [])
     melody = _melody_line(vocals if len(vocals) >= MELODY_NOTES_PER_BEAT * len(beat_times) else everything)
     bass_notes = notes_by_stem.get("bass") or [n for n in everything if n[2] <= MIX_BASS_HIGHEST_PITCH]
-    return melody, _left_hand(bass_notes, everything, beat_times)
+    return melody, _left_hand(bass_notes, everything, beat_times, bar_beats, pickup_beats)
 
 
 def _melody_line(notes):
@@ -360,7 +379,7 @@ def _beat_weights(notes, start: float, end: float) -> dict[int, float]:
     return weights
 
 
-def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray):
+def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int, pickup_beats: int):
     voicings = []
     for start, end in zip(beat_times[:-1], beat_times[1:]):
         chroma = np.zeros(12)
@@ -384,7 +403,7 @@ def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray):
                  if pitch_class != bass_class and chroma[pitch_class] >= CHORD_TONE_SHARE * chroma.max()][:CHORD_TONES]
         pitches = [bass] + sorted(bass + (pitch_class - bass) % 12 + (12 if (pitch_class - bass) % 12 < 3 else 0) for pitch_class in tones)
         start, end = beat_times[index], beat_times[index + 1]
-        held = events and index % BEATS_PER_BAR and abs(events[-1][0][1] - start) < 1e-9 and [e[2] for e in events[-1]] == pitches
+        held = events and (index - pickup_beats) % bar_beats and abs(events[-1][0][1] - start) < 1e-9 and [e[2] for e in events[-1]] == pitches
         if held:
             events[-1] = [(s, end, p, a) for s, _, p, a in events[-1]]
         else:
@@ -406,8 +425,31 @@ def align_beats(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = T
     return _beats_to_seconds(np.arange(len(beat_times)) - offset, beat_times)
 
 
-def quantize(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True, right_hand=None) -> stream.Score:
-    """Snap notes to the detected beats and split into a two-staff piano score.
+def infer_meter(downbeats, beat_times) -> tuple[int, int]:
+    """(beats per bar, beats before the first full bar) from the tracker's downbeats; see METER_WINDOW_BEATS.
+
+    shortcut: only 2/4, 3/4 and 4/4; compound meters (6/8) come out as their dotted-quarter beat in 2/4 or 3/4,
+    upgrade when the beat tracker can tell eighths in threes from quarters."""
+    indices = np.unique(np.round(_seconds_to_beats(downbeats, beat_times)).astype(int)) if len(downbeats) else np.array([], int)
+    indices = indices[indices >= 0]
+    if len(indices) < MIN_DOWNBEATS:
+        return 4, 0
+    windows = [window for window in np.split(indices, np.searchsorted(indices, np.arange(0, indices[-1] + 1, METER_WINDOW_BEATS)))
+               if len(window)]
+
+    def agreement(bar_beats: int) -> float:  # F-measure of the downbeats against bar lines every bar_beats beats
+        hits = sum(max(np.sum(window % bar_beats == phase) for phase in range(bar_beats)) for window in windows)
+        precision, recall = hits / len(indices), hits * bar_beats / len(beat_times)
+        return 2 * precision * recall / (precision + recall)
+
+    bar_beats = max((4, 3, 2), key=agreement)  # a tie goes to the commoner meter
+    return bar_beats, max(range(bar_beats), key=lambda phase: np.sum(indices % bar_beats == phase))
+
+
+def quantize(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True, bar_beats: int = 4,
+             pickup_beats: int = 0, right_hand=None) -> stream.Score:
+    """Snap notes to the detected beats and split into a two-staff piano score in bar_beats/4, whose first full bar
+    starts pickup_beats into the music (the beats before it form a pickup bar).
 
     Positions are measured between neighbouring beats, so the grid follows the performer's tempo (rubato).
     Each beat gets its own division (plain, triplet, ...; see BEAT_DIVISIONS), finest plain note value
@@ -438,10 +480,13 @@ def quantize(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True
 
     score = stream.Score()
     sheet_bpm = round(60 / float(np.median(np.diff(beat_times))))
+    lead = Fraction((bar_beats - pickup_beats) % bar_beats)  # notes are built this far right so bar lines fall on downbeats
+    end = lead + max((release for hand in onsets_by_hand.values() for chord_notes in hand.values()
+                      for release, _, _ in chord_notes), default=bar_beats)  # both hands span the same bars
     for is_right_hand in (True, False):
         part = stream.Part()
         part.insert(0, clef.TrebleClef() if is_right_hand else clef.BassClef())
-        part.insert(0, meter.TimeSignature("4/4"))
+        part.insert(0, meter.TimeSignature(f"{bar_beats}/4"))
         if is_right_hand:  # on a part, not the score: music21 drops score-level marks from MusicXML
             part.insert(0, tempo.MetronomeMark(number=sheet_bpm))
         hand_onsets = onsets_by_hand[is_right_hand]
@@ -455,10 +500,35 @@ def quantize(notes, beat_times, grid_subdivision: int = 16, tuplets: bool = True
             element = note.Note(pitches[0]) if len(pitches) == 1 else chord.Chord(pitches)
             element.quarterLength = duration
             element.volume.velocity = max(velocity for _, _, velocity in chord_notes)
-            part.insert(onset, element)
-        part.makeRests(fillGaps=True, inPlace=True)
+            part.insert(onset + lead, element)
+        part.makeRests(refStreamOrTimeRange=[0, end], fillGaps=True, inPlace=True)
+        part.makeMeasures(inPlace=True)
+        part.makeTies(inPlace=True)
+        _make_pickup(part, lead)
         score.insert(0, part)
     return score
+
+
+def _make_pickup(part: stream.Part, lead: Fraction) -> None:
+    """Turn the first `lead` quarters of bar 1, rests that only padded the music out to a full bar, into a shorter
+    pickup bar (number 0), and move every later bar back by `lead`, so notes keep the offsets the MIDI is timed by."""
+    measures = list(part.getElementsByClass(stream.Measure))
+    if not lead or not measures:
+        return
+    first = measures[0]
+    for element in list(first.notesAndRests):
+        if element.offset + element.quarterLength <= lead:
+            first.remove(element)
+        elif element.offset < lead:  # a rest running on into the pickup's music keeps that part only
+            element.quarterLength = element.offset + element.quarterLength - lead
+            first.setElementOffset(element, 0)
+        else:
+            first.setElementOffset(element, element.offset - lead)
+    first.paddingLeft = float(lead)
+    first.number = 0
+    for measure in measures[1:]:
+        part.setElementOffset(measure, measure.offset - lead)
+        measure.number -= 1
 
 
 def apply_key(score: stream.Score) -> key.Key | None:
@@ -477,7 +547,7 @@ def apply_key(score: stream.Score) -> key.Key | None:
         spellings[leading_tone.pitchClass] = leading_tone.name
     chromatic_names = FLAT_NAMES if detected.sharps < 0 else SHARP_NAMES
     for part in score.parts:
-        part.insert(0, key.Key(detected.tonic.name, detected.mode))
+        part.getElementsByClass(stream.Measure).first().insert(0, key.Key(detected.tonic.name, detected.mode))
         for played_pitch in part.flatten().pitches:
             midi = played_pitch.midi
             played_pitch.name = spellings.get(played_pitch.pitchClass, chromatic_names[played_pitch.pitchClass])
