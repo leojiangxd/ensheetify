@@ -1,13 +1,15 @@
+import json
 from pathlib import Path
 
 import numpy as np
+import pretty_midi
 from music21 import meter, note, stream
 
 from ensheet.pipeline import quantize, write_tempo_map
 from eval.fetch_swd import measures_to_quarters
 from eval.metrics import Output, chords_from_notes
 from eval.rubato import TEMPO_SWING, tempo_warp
-from eval.truth import skyline
+from eval.truth import load_midi, skyline
 
 
 def test_skyline_keeps_top_note_per_onset():
@@ -66,3 +68,17 @@ def test_output_downbeats_skip_pickup_and_follow_the_audio(tmp_path):
     midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
     write_tempo_map(midi_path, beat_times, float(score.highestTime))
     assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)  # bars at beats 1, 4, 7, 10
+
+
+def test_midi_truth_without_melody_or_beats_leaves_them_out(tmp_path):
+    song = tmp_path / "real-piano" / "private" / "song"
+    song.mkdir(parents=True)
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(0)
+    piano.notes = [pretty_midi.Note(80, pitch, start, start + 0.5) for start, pitch in [(0.0, 60), (0.0, 64), (1.0, 67)]]
+    midi.instruments.append(piano)
+    midi.write(str(song / "truth.mid"))
+    (song / "meta.json").write_text(json.dumps({"has_melody": False, "has_beats": False}))
+    truth = load_midi(song)
+    assert truth.name == "real-piano/song" and sorted(truth.pitches) == [60, 64, 67]
+    assert not truth.melody.any() and len(truth.beats) == 0

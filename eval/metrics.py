@@ -130,8 +130,10 @@ def chord_accuracy(truth: Truth, output: Output) -> float:
     """mir_eval major/minor chord accuracy (share of time with the right root and quality).
 
     Truth chords come from annotations when the song has them, otherwise from its notes beat by beat
-    (chords_from_notes); ours always come from our notes on our beats, until the pipeline outputs chords."""
-    reference = truth.chords or chords_from_notes(truth.intervals, truth.pitches, truth.beats)
+    (chords_from_notes; on our beats when the truth has none); ours always come from our notes on our beats, until the
+    pipeline outputs chords."""
+    beats = truth.beats if len(truth.beats) > 1 else output.beats
+    reference = truth.chords or chords_from_notes(truth.intervals, truth.pitches, beats)
     estimate = chords_from_notes(output.intervals, output.pitches, output.beats)
     if not reference or not estimate:
         return 0.0

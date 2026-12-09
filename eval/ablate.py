@@ -34,6 +34,8 @@ def ablate(truth: Truth) -> dict[str, dict]:
                    for (start, end), pitch in zip(truth.intervals, truth.pitches)]
     results = {}
     for cell, (oracle_beats, oracle_downbeats, oracle_notes) in CELLS.items():
+        if (oracle_beats or oracle_downbeats) and len(truth.beats) < 2:
+            continue  # a performance MIDI (eval.fetch_smd) has no beats to swap in
         analysis = analyze(wav_path, notes=truth_notes if oracle_notes else estimated.notes,
                            beats=truth.beats if oracle_beats else estimated.beats,
                            downbeats=truth.downbeats if oracle_downbeats else estimated.downbeats)
@@ -57,7 +59,7 @@ def main() -> None:
         for name, result in zip(truths, pool.map(ablate, truths.values())):
             songs[name] = result
             print(name, flush=True)
-    by_cell = {cell: aggregate({name: result[cell] for name, result in songs.items()}) for cell in CELLS}
+    by_cell = {cell: aggregate({name: result[cell] for name, result in songs.items() if cell in result}) for cell in CELLS}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"songs": songs, "aggregate": by_cell}, indent=1))
     for group in sorted({group for cells in by_cell.values() for group in cells}):

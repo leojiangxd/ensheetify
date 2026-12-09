@@ -6,6 +6,8 @@ Two kinds, both loaded as a Truth:
   which flatters the beat tracker and quantizer.
 - annotated: a real recording in tests/data/truth/real/private/<song>/ (git-ignored) with audio.wav, meta.json,
   time-aligned notes.csv and chords.csv, and alignment.json mapping score quarters to seconds; see eval.fetch_swd.
+- MIDI-aligned: tests/data/truth/<category>/private/<song>/ with audio.wav, meta.json and truth.mid, a MIDI file in
+  time with the audio (eval.fetch_slakh: pop band songs rendered from MIDI; eval.fetch_smd: real piano recordings).
 
 shortcut: no DTW for real songs that only come with a score; add score-to-audio alignment (synctoolbox) when one
 is added to the truth set.
@@ -179,6 +181,20 @@ def load_real(song_dir: Path) -> Truth:
                  seconds("beat_quarters"), seconds("downbeat_quarters"), chords, meta)
 
 
+def load_midi(song_dir: Path) -> Truth:
+    import pretty_midi
+
+    meta = json.loads((song_dir / "meta.json").read_text())
+    category = song_dir.parent.parent.name
+    midi = pretty_midi.PrettyMIDI(str(song_dir / "truth.mid"))
+    intervals, pitches, _, melody = midi_notes(midi)
+    if not meta["has_melody"]:  # a band arrangement with no melody label: melody F1 is left out, not scored 0
+        melody = np.zeros(len(pitches), dtype=bool)
+    beats, downbeats = (midi.get_beats(), midi.get_downbeats()) if meta["has_beats"] else (np.array([]), np.array([]))
+    return Truth(f"{category}/{song_dir.name}", category, song_dir / "audio.wav", intervals, pitches, None, melody,
+                 beats, downbeats, None, meta)
+
+
 def all_truths(names: list[str] | None = None):
     """Yield (name, Truth or the reason it is unavailable) for every truth song, filtered by name substrings."""
     loaders = []
@@ -186,8 +202,10 @@ def all_truths(names: list[str] | None = None):
         loaders.append((f"{category}/{path.stem}", lambda c=category, p=path: load_rendered(c, p)))
         if path.suffix != ".mid":
             loaders.append((f"{category}/{path.stem}~rubato", lambda c=category, p=path: load_rendered(c, p, rubato=True)))
-    for meta in sorted((TRUTH / "real" / "private").glob("*/meta.json")):
-        loaders.append((f"real/{meta.parent.name}", lambda d=meta.parent: load_real(d)))
+    for meta in sorted(TRUTH.glob("*/private/*/meta.json")):
+        song = meta.parent
+        load = load_midi if (song / "truth.mid").is_file() else load_real
+        loaders.append((f"{song.parent.parent.name}/{song.name}", lambda d=song, load=load: load(d)))
     for name, load in loaders:
         if names and not any(wanted in name for wanted in names):
             continue

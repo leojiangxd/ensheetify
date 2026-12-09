@@ -1,41 +1,58 @@
 # Evaluation findings
 
-Oracle ablation (`uv run python -m eval.ablate`, 2026-12-08) on 28 songs: 24 real voice-and-piano recordings
-(Schubert Winterreise Dataset, `real`), 2 rendered scores and their rubato variants (`piano`, `band`). The pipeline
-is the one in `eval/baseline.json`. Each row swaps a stage's output for the truth's.
+Oracle ablation (`uv run python -m eval.ablate`, 2026-12-10) on 66 songs, with the pipeline after Phase 3 (meter
+and pickup from beat_this's downbeats, voted in 12-beat windows). Each row swaps a stage's output for the truth's.
 
-**Real recordings** (where users are):
+| Group | Songs | What |
+|---|---|---|
+| `real` | 24 | real voice-and-piano recordings (Schubert Winterreise Dataset) |
+| `real-piano` | 12 | real piano recordings, one per composer (Saarland Music Data); no beats in the truth |
+| `pop` | 20 | pop/rock band songs synthesized from MIDI (BabySlakh); no vocals, no melody label |
+| `piano`, `band` | 2 + 8 | rendered scores (1 piano, 4 band) and their rubato variants (committed) |
 
-| | onset F1 | melody F1 | beat F | chords | notation |
-|---|---|---|---|---|---|
-| tracked beats, transcribed notes (baseline) | 0.420 | 0.132 | 0.697 | 0.435 | 0.316 |
-| truth beats, transcribed notes | 0.378 | 0.114 | 0.991 | 0.481 | 0.437 |
-| tracked beats, truth notes | 0.749 | 0.227 | 0.693 | 0.602 | 0.267 |
-| truth beats, truth notes | 0.655 | 0.201 | 0.991 | 0.633 | 0.388 |
+**Real voice and piano** (where users are):
 
-Rendered piano: onset F1 0.81 → 0.95 with truth notes, notation 0.95 → 1.00 with truth beats. Rendered band:
-onset and melody F1 0.51/0.58 → 1.00 with truth notes.
+| | onset F1 | melody F1 | beat F | downbeat F | chords | notation |
+|---|---|---|---|---|---|---|
+| tracked beats, transcribed notes | 0.420 | 0.132 | 0.697 | 0.486 | 0.435 | 0.316 |
+| truth downbeats only | 0.420 | 0.132 | 0.697 | 0.509 | 0.435 | 0.316 |
+| truth beats, transcribed notes | 0.378 | 0.114 | 0.991 | 0.981 | 0.481 | 0.437 |
+| tracked beats, truth notes | 0.749 | 0.227 | 0.693 | 0.483 | 0.602 | 0.267 |
+| truth beats, truth notes | 0.655 | 0.201 | 0.991 | 0.981 | 0.633 | 0.388 |
+
+**Pop band:** onset F1 0.377 → 0.807 with truth notes; beat F 0.839 → 0.993 and downbeat F 0.621 → 0.959 with truth
+beats; truth downbeats alone 0.621 → 0.685. **Real piano:** onset F1 0.601 → 0.834 and melody F1 0.475 → 0.640 with
+truth notes. Rendered piano: onset F1 0.81 → 0.95 with truth notes, notation 0.95 → 1.00 with truth beats.
 
 ## Ranked error sources
 
-1. **Transcription (notes).** The biggest lever: truth notes raise onset F1 on real songs from 0.42 to 0.75 and
-   chord accuracy from 0.44 to 0.60. basic-pitch on the full mix misses or invents about half the notes of a voice
-   and piano recording. Phases 4 (separation) and 5 (melody) come first.
-2. **Melody is not found at all.** Melody F1 stays at 0.20-0.23 even with truth notes and beats. The voice is sung
-   mostly below middle C, so the middle-C hand split puts it in the left hand, and the right hand's top line is
-   the piano. Nothing in the pipeline knows which line is the melody. Phase 5 has to extract it explicitly; the
-   Phase 7 arranger then places it in the right hand.
-3. **Beats and meter (notation).** Truth beats raise notation on real songs from 0.32 to 0.44; beat F is 0.70.
-   Many Winterreise songs are in 6/8, 3/8 or 2/4 and the sheet is always 4/4. Phase 3.1 (downbeats, meter) is
-   the cheap fix; beat-tracker errors on soft, rubato passages remain.
-4. **Quantizer on real performances.** With both truths, real-song notation is still only 0.39 and onset F1 drops
+1. **Transcription (notes).** Still the biggest lever everywhere: truth notes raise onset F1 by 0.33 (voice and
+   piano), 0.43 (pop band) and 0.23 (solo piano). basic-pitch does far better on solo piano than on a mix with voice
+   or a band, so separating the stems first (Phase 4) is the step that helps most, then melody (Phase 5).
+2. **Melody is not found at all.** Melody F1 on the Lieder stays at 0.20-0.23 even with truth notes and beats. The
+   voice is sung mostly below middle C, so the middle-C hand split puts it in the left hand, and the right hand's top
+   line is the piano. Phase 5 has to extract the melody explicitly; the Phase 7 arranger then places it.
+3. **Beats.** Truth beats raise notation on real songs from 0.32 to 0.44 and downbeat F from 0.49 to 0.98; beat F is
+   0.70 on the Lieder and 0.84 on pop. Given our beats, bars are close to their ceiling: true downbeats on top of
+   them add only 0.02 (real) to 0.06 (pop), so most downbeat errors come from wrong beats, not wrong bar phase.
+   Beat-tracker errors on soft, rubato passages are what remains.
+4. **Quantizer on real performances.** With both truths, real-song notation is still only 0.39, and onset F1 drops
    from 0.75 to 0.66 against tracked beats. Sung onsets are loose, and the truth beats are interpolated linearly
-   inside each annotated bar, so notes are snapped to a grid that is a little off. Fitting the quantizer
-   constants on real songs (5.5) is worth doing after the melody path exists.
+   inside each annotated bar, so notes are snapped to a grid that is a little off. Fitting the quantizer constants
+   on real songs (5.5) is worth doing after the melody path exists.
+
+## Phase 3 results (`eval/baseline.json` is the pipeline before it)
+
+Downbeat F: real 0.284 → 0.486, pop 0.295 → 0.621, rendered piano 0.562 → 0.690, rendered band (Synthetic_Pop)
+0.000 → 0.889 (every bar line used to be a beat early). No other metric moved on any song. 20 of 24 Winterreise songs
+get a right meter (17 with always-4/4) and no duple song comes out triple. An HMM over beat_this's downbeat
+activation reached 0.699 on real songs but was dropped in favour of the simpler voting; the DBN in madmom is the
+other route if downbeats become the bottleneck.
 
 ## Caveats
 
-- The real set is one style (19th-century Lieder, one performance). Pop/rock with drums is covered only by the one
-  synthetic band song. Add the user's own songs before trusting the aggregate for pop.
-- Chord accuracy on the band song drops with truth notes (0.82 → 0.64): both sides derive chords from notes beat by
-  beat, so this metric is noisy until Phase 6 outputs chords.
+- Pop is synthesized from MIDI with no vocals; a sung pop song is still not in the set. Add the user's own songs before
+  trusting the aggregate for sung pop.
+- Chord accuracy compares chords derived from notes beat by beat on both sides (there are no annotations except for
+  the Lieder), so it is noisy until Phase 6 outputs chords: on the band song it drops with truth notes (0.82 → 0.64).
+- Slakh audio is 16 kHz.
