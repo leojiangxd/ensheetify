@@ -84,7 +84,7 @@ def test_other_users_cannot_see_jobs(client):
 
 
 def test_worker_success_then_download(client, monkeypatch):
-    def fake_run(source, out_dir, grid, tuplets, title):
+    def fake_run(source, out_dir, grid, tuplets, title, cache_dir):
         assert (source.name, grid, tuplets, title) == ("source.wav", 8, False, "My Song")
         for ext in (".mid", ".musicxml", ".pdf"):
             (out_dir / f"source{ext}").write_bytes(b"%PDF" if ext == ".pdf" else b"x")
@@ -103,7 +103,7 @@ def test_worker_success_then_download(client, monkeypatch):
 
 
 def test_worker_failure_is_reported_and_retryable(client, monkeypatch):
-    def broken_run(source, out_dir, grid, tuplets, title):
+    def broken_run(source, out_dir, grid, tuplets, title, cache_dir):
         raise subprocess.CalledProcessError(1, ["ffmpeg"])
 
     monkeypatch.setattr(pipeline, "run", broken_run)
@@ -131,7 +131,7 @@ def test_name_rename_and_delete(client, monkeypatch):
 
     # a name the user chose survives the worker learning the video title
     monkeypatch.setattr(worker, "download_youtube", lambda url, out_dir: (out_dir / "source.webm", "Video Title"))
-    monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, title: None)
+    monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, title, cache_dir: None)
     worker.process(job["id"])
     assert client.get(f"/api/jobs/{job['id']}").json()["title"] == "Moonlight Sonata"
     unnamed = submit(client, {"url": "https://youtu.be/def"}).json()
@@ -166,3 +166,18 @@ def test_job_is_claimed_once_and_requeued_when_its_worker_dies(client):
     assert client.get(f"/api/jobs/{job_id}").json()["status"] == "arranging"
     db.requeue_stale("2999-01-01T00:00:00+00:00")  # no heartbeat since: the worker died
     assert db.next_queued() == job_id
+
+
+def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_path):
+    wav = tmp_path / "decoded.wav"
+    wav.write_bytes(b"same audio")
+    transcribed = []
+    monkeypatch.setattr(pipeline, "decode", lambda source: wav)
+    monkeypatch.setattr(pipeline, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
+    monkeypatch.setattr(pipeline, "estimate_beats", lambda wav_path: pipeline.np.arange(0.0, 4.0))
+    monkeypatch.setattr(pipeline, "render", lambda analysis, *args: [])
+    register(client)
+    for level in ("2", "4"):
+        worker.process(submit(client, {"level": level}, {"file": ("song.mp3", b"ID3", "audio/mpeg")}).json()["id"])
+    assert len(transcribed) == 1
+    assert [job["status"] for job in client.get("/api/jobs").json()] == ["ready", "ready"]

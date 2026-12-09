@@ -1,5 +1,7 @@
 """MVP pipeline: decode -> estimate beats -> transcribe -> quantize to beats -> detect key -> export."""
 import functools
+import hashlib
+import json
 import re
 import subprocess
 import tempfile
@@ -53,6 +55,8 @@ CHORD_TONES = 2  # besides the bass
 QUIET_BEAT_SHARE = 0.1  # a beat with less sound than this x the median beat is a left-hand rest
 BEATS_PER_BAR = 4  # the sheet is written in 4/4; a held left-hand chord is struck again each bar
 ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
+BEAT_CHECKPOINT = "final0"
+ANALYSIS_VERSION = 1  # bump when analyze's output changes for the same audio and models, so cached results are redone
 
 
 @dataclass
@@ -64,11 +68,36 @@ class Analysis:
 
 
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
-        title: str | None = None, separation: str | None = None, arrange: bool = False) -> list[Path]:
+        title: str | None = None, separation: str | None = None, arrange: bool = False,
+        cache_dir: Path | None = None) -> list[Path]:
     """separation: a Demucs model from SEPARATION_MODELS to transcribe each pitched stem on its own, None for the mix.
     arrange: write a melody-and-accompaniment piano part (arrange_for_piano) instead of every note heard."""
-    analysis = analyze(decode(audio_path), separation=separation, source_path=audio_path)
+    wav_path = decode(audio_path)
+    if cache_dir:
+        analysis = cached_analyze(wav_path, cache_dir, separation, audio_path)
+    else:
+        analysis = analyze(wav_path, separation=separation, source_path=audio_path)
     return render(analysis, out_dir, audio_path.stem, grid_subdivision, tuplets, title, arrange)
+
+
+def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = None,
+                   source_path: Path | None = None) -> Analysis:
+    """analyze, reusing the result for the same decoded audio and models: the same song at another level skips
+    transcription and beat tracking, most of a job's time."""
+    from importlib.metadata import version
+
+    key = f"v{ANALYSIS_VERSION}-basic-pitch-{version('basic-pitch')}-beat-this-{version('beat-this')}-{BEAT_CHECKPOINT}"
+    if separation:
+        key += f"-demucs-{version('demucs')}-{separation}"
+    path = cache_dir / hashlib.sha256(wav_path.read_bytes()).hexdigest() / f"{key}.json"
+    if path.is_file():
+        cached = json.loads(path.read_text())
+        stems = {name: [tuple(note_event) for note_event in notes] for name, notes in cached["stems"].items()}
+        return Analysis(drop_stem_duplicates(list(stems.values())), np.array(cached["beats"]), stems)
+    analysis = analyze(wav_path, separation=separation, source_path=source_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist()}))
+    return analysis
 
 
 def analyze(wav_path: Path, notes=None, beats=None, separation: str | None = None,
@@ -211,7 +240,7 @@ def _beat_tracker():
     import torch
     from beat_this.inference import File2Beats
 
-    return File2Beats(checkpoint_path="final0", device="cuda" if torch.cuda.is_available() else "cpu", dbn=False)
+    return File2Beats(checkpoint_path=BEAT_CHECKPOINT, device="cuda" if torch.cuda.is_available() else "cpu", dbn=False)
 
 
 def extend_beats_back(beat_times: np.ndarray, first_note_seconds: float) -> np.ndarray:

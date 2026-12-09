@@ -57,7 +57,8 @@ def process(job_id: str) -> None:
                 db.set_video_title(job_id, title)
         else:
             source = next(out_dir.glob("source*"))
-        pipeline.run(source, out_dir, GRID_FOR_LEVEL[job["level"]], job["level"] in TUPLET_LEVELS, title=title)
+        pipeline.run(source, out_dir, GRID_FOR_LEVEL[job["level"]], job["level"] in TUPLET_LEVELS, title=title,
+                     cache_dir=db.DATA_DIR / "cache")
     except Exception as error:  # any failure must end the job, never kill the worker
         log.exception("job %s failed", job_id)
         db.update_job(job_id, status="failed", error=user_message(error))
