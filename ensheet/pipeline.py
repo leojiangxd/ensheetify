@@ -55,7 +55,7 @@ CHORD_TONES = 2  # besides the bass
 QUIET_BEAT_SHARE = 0.1  # a beat with less sound than this x the median beat is a left-hand rest
 ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
 BEAT_CHECKPOINT = "final0"
-ANALYSIS_VERSION = 2  # bump when analyze's output changes for the same audio and models, so cached results are redone
+ANALYSIS_VERSION = 4  # bump when analyze's output changes for the same audio and models, so cached results are redone
 # beat_this without its DBN (needs madmom) reports noisy downbeats: on Winterreise song 5 (3/4) only 40% of bars
 # are 3 beats long. So each meter is scored by how many downbeats sit on one bar phase within windows of
 # METER_WINDOW_BEATS (a dropped or added beat shifts the phase only locally): 20 of 24 Winterreise songs get a
