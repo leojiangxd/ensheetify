@@ -51,7 +51,8 @@ def _beats(midi_path: Path, midi) -> np.ndarray:
 
 def _downbeats(musicxml_path: Path, midi, midi_quarters: np.ndarray) -> np.ndarray:
     """Our sheet's bar lines in seconds (a pickup bar's start is not a downbeat). The MIDI has no bars, so the
-    MusicXML's are moved onto the MIDI's quarter grid by the offset between the first note in each."""
+    MusicXML's are moved onto the MIDI's quarter grid by the offset between the last note struck in each: not the
+    first, which write_tempo_map clamps to tick 0 when beat 0 is before 0 s."""
     from music21 import converter
 
     if not musicxml_path.is_file() or not len(midi_quarters):
@@ -60,7 +61,8 @@ def _downbeats(musicxml_path: Path, midi, midi_quarters: np.ndarray) -> np.ndarr
     notes = score.flatten().notes
     if not notes:
         return np.array([])
-    shift = midi_quarters.min() - float(notes[0].offset)
+    struck = [n.offset for n in notes if not (n.tie and n.tie.type in ("stop", "continue"))]  # MIDI merges tied notes
+    shift = midi_quarters.max() - float(max(struck))
     bars = [float(m.offset) for m in score.parts[0].getElementsByClass("Measure") if not m.paddingLeft]
     return np.array([midi.tick_to_time(round((bar + shift) * midi.resolution)) for bar in bars if bar + shift >= 0])
 

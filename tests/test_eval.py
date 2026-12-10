@@ -73,6 +73,18 @@ def test_output_downbeats_skip_pickup_and_follow_the_audio(tmp_path):
     assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)  # bars at beats 1, 4, 7, 10
 
 
+@pytest.mark.parametrize("first_beat", [-0.3, -0.7, -0.98])
+def test_output_downbeats_survive_a_first_note_clipped_at_zero(tmp_path, first_beat):
+    beat_times = np.arange(first_beat, 12 + first_beat)  # beat 0 before 0 s: write_tempo_map clamps its note to tick 0
+    notes = [(max(start, 0.0), start + 0.4, 72, 0.7) for start in beat_times[:9]]
+    notes.append((beat_times[9], beat_times[11], 72, 0.7))  # tied over the bar at beat 10: one MIDI note, two in the score
+    score = quantize(notes, beat_times, bar_beats=3, pickup_beats=1)
+    score.write("musicxml", fp=tmp_path / "t.musicxml")
+    midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
+    write_tempo_map(midi_path, beat_times, float(score.highestTime))
+    assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)
+
+
 def test_midi_truth_without_melody_or_beats_leaves_them_out(tmp_path):
     song = tmp_path / "real-piano" / "private" / "song"
     song.mkdir(parents=True)
