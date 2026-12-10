@@ -2,14 +2,17 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 import pretty_midi
 from music21 import meter, note, stream
 
 from ensheet.pipeline import quantize, write_tempo_map
 from eval.fetch_swd import measures_to_quarters
-from eval.metrics import Output, chords_from_notes
+from eval.align import HOP, SAMPLE_RATE, SMOOTH_SECONDS, quality, warp_pairs
+from eval.metrics import Output, chords_from_notes, playable_pct, score
+from eval.report import song_changes
 from eval.rubato import TEMPO_SWING, tempo_warp
-from eval.truth import load_midi, skyline
+from eval.truth import load_arrangement, load_midi, skyline
 
 
 def test_skyline_keeps_top_note_per_onset():
@@ -82,3 +85,59 @@ def test_midi_truth_without_melody_or_beats_leaves_them_out(tmp_path):
     truth = load_midi(song)
     assert truth.name == "real-piano/song" and sorted(truth.pitches) == [60, 64, 67]
     assert not truth.melody.any() and len(truth.beats) == 0
+
+
+def test_playable_counts_bars_with_a_chord_no_hand_can_play(tmp_path):
+    midi = pretty_midi.PrettyMIDI()  # 120 bpm: a 4/4 bar is 2 s
+    right, left = pretty_midi.Instrument(0), pretty_midi.Instrument(0)
+    right.notes = [pretty_midi.Note(80, pitch, 0.0, 1.0) for pitch in (60, 64, 67)]  # bar 1: a triad
+    right.notes += [pretty_midi.Note(80, pitch, 2.0, 3.0) for pitch in (60, 79)]  # bar 2: a 12th apart
+    left.notes = [pretty_midi.Note(80, pitch, 2.0, 3.0) for pitch in (36, 43)] + [pretty_midi.Note(80, 40, 4.0, 5.0)]
+    midi.instruments = [right, left]
+    midi.write(str(tmp_path / "t.mid"))
+    assert playable_pct(Output(tmp_path / "t.mid")) == pytest.approx(2 / 3)
+
+
+def test_song_changes_counts_songs_not_means():
+    baseline = {"a": {"onset_f1": 0.5, "beat_f": None, "category": "real"}, "b": {"onset_f1": 0.5, "category": "pop"}}
+    songs = {"a": {"onset_f1": 0.7, "beat_f": 0.9, "category": "real"}, "b": {"onset_f1": 0.495, "category": "pop"},
+             "c": {"onset_f1": 0.1, "category": "pop"}}  # c is new: not compared
+    changes = song_changes(songs, baseline)
+    assert changes["all"]["onset_f1"] == (1, 0) and changes["pop"]["onset_f1"] == (0, 0)
+    assert changes["real"]["beat_f"] == (0, 0)
+
+
+def test_warp_pairs_recover_offset_and_tempo():
+    rng = np.random.default_rng(0)
+    midi_chroma = np.repeat(rng.random((12, 600)), 5, axis=1)  # 3000 frames (140 s) of 5-frame "chords"
+    frames = np.arange(int(3000 * 1.02))
+    audio_chroma = np.hstack([np.full((12, 20), 0.01), midi_chroma[:, np.minimum((frames / 1.02).astype(int), 2999)]])
+    pairs = warp_pairs(midi_chroma, audio_chroma)
+    frame_seconds = HOP / SAMPLE_RATE
+    half_window = SMOOTH_SECONDS / 2  # near the ends the window is cut off and leans inwards
+    middle = (pairs[:, 0] > half_window) & (pairs[:, 0] < 3000 * frame_seconds - half_window)
+    assert middle.sum() >= 10
+    assert np.allclose(pairs[middle, 1], 20 * frame_seconds + 1.02 * pairs[middle, 0], atol=2 * frame_seconds)
+    assert quality(midi_chroma, audio_chroma, pairs) > 0.9
+
+
+def test_arrangement_truth_scores_melody_beats_and_chords_but_not_every_note(tmp_path):
+    song = tmp_path / "sung" / "private" / "song"
+    song.mkdir(parents=True)
+    midi = pretty_midi.PrettyMIDI()
+    melody, piano = pretty_midi.Instrument(0, name="MELODY"), pretty_midi.Instrument(0, name="PIANO")
+    melody.notes = [pretty_midi.Note(80, 72, beat, beat + 0.4) for beat in np.arange(0.0, 4.0, 0.5)]
+    piano.notes = [pretty_midi.Note(80, 48, 0.0, 4.0)]
+    midi.instruments = [melody, piano]
+    midi.write(str(song / "truth.mid"))
+    midi.write(str(tmp_path / "ours.mid"))
+    (song / "beat_midi.txt").write_text("".join(f"{beat} {beat % 1 == 0:d} {beat % 2 == 0:d}\n" for beat in np.arange(0.0, 4.0, 0.5)))
+    (song / "chord_midi.txt").write_text("0.0\t2.0\tC:maj\n2.0\t4.0\tC:weird\n")
+    (song / "meta.json").write_text(json.dumps({"melody_part": "MELODY", "arrangement": True}))
+    (song / "alignment.json").write_text(json.dumps({"quality": 0.9, "midi_to_audio_seconds": [[0.0, 1.0], [10.0, 11.0]]}))
+    truth = load_arrangement(song)
+    assert truth.name == "sung/song" and truth.intervals[0, 0] == 1.0 and truth.melody.sum() == 8
+    assert truth.beats.tolist() == [1.0 + b for b in np.arange(0.0, 4.0, 0.5)] and truth.downbeats.tolist() == [1.0, 3.0]
+    assert [label for _, _, label in truth.chords] == ["C:maj", "X"]
+    result = score(truth, tmp_path / "ours.mid")
+    assert result["onset_f1"] is None and result["melody_f1"] is not None

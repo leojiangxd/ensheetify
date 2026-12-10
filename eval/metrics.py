@@ -14,6 +14,9 @@ from eval.truth import Truth, midi_notes
 
 ONSET_TOLERANCE_SECONDS = 0.05  # mir_eval's standard onset window
 NOTATION_WINDOW_QUARTERS = 8  # two bars of 4/4
+CHORD_ONSET_SECONDS = 0.03  # one hand's notes starting this close together are struck as one chord
+MAX_HAND_NOTES = 5
+MAX_HAND_SPAN = 16  # semitones: a major 10th, a large hand's reach
 PITCH_CLASSES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 MAJOR, MINOR = np.zeros(12), np.zeros(12)
 MAJOR[[0, 4, 7]] = 1
@@ -21,13 +24,15 @@ MINOR[[0, 3, 7]] = 1
 
 
 class Output:
-    """The pipeline's MIDI read back: its notes, its beats and the right hand's top line."""
+    """The pipeline's MIDI read back: its notes, which hand plays each, its beats and the right hand's top line."""
 
     def __init__(self, midi_path: Path):
         import pretty_midi
 
         midi = pretty_midi.PrettyMIDI(str(midi_path))
         self.intervals, self.pitches, self.quarters, self.melody = midi_notes(midi)  # first part is the right hand
+        pitched = [inst for inst in midi.instruments if not inst.is_drum]
+        self.right_hand = np.array([inst is pitched[0] for inst in pitched for _ in inst.notes], dtype=bool)
         self.beats = _beats(midi_path, midi)
         self.downbeats = _downbeats(midi_path.with_suffix(".musicxml"), midi, self.quarters)
 
@@ -172,13 +177,32 @@ def chords_from_notes(intervals: np.ndarray, pitches: np.ndarray, beats: np.ndar
 
 
 def playable_pct(output: Output) -> float | None:
-    """Share of bars playable at the chosen level; None until the playability checker exists (plan Phase 7)."""
-    return None
+    """Share of bars with notes in which every hand chord has at most MAX_HAND_NOTES keys within MAX_HAND_SPAN.
+    Bars are our sheet's (Output.downbeats), or every 4 quarters without a MusicXML next to the MIDI.
+
+    shortcut: no speed, jump or fingering checks and no level; add them with the Part 7 playability checker."""
+    if not len(output.pitches):
+        return None
+    starts = output.intervals[:, 0]
+    bars = np.searchsorted(output.downbeats, starts + 1e-6) if len(output.downbeats) else (output.quarters // 4).astype(int)
+    unplayable = set()
+    for hand in (True, False):
+        group: list[int] = []
+        for index in [*(i for i in np.argsort(starts, kind="stable") if output.right_hand[i] == hand), None]:
+            if group and (index is None or starts[index] - starts[group[0]] > CHORD_ONSET_SECONDS):
+                keys = np.unique(output.pitches[group])
+                if len(keys) > MAX_HAND_NOTES or keys[-1] - keys[0] > MAX_HAND_SPAN:
+                    unplayable.add(bars[group[0]])
+                group = []
+            if index is not None:
+                group.append(index)
+    return 1 - len(unplayable) / len(np.unique(bars))
 
 
 def score(truth: Truth, midi_path: Path) -> dict:
     output = Output(midi_path)
-    precision, recall, f1 = onset_f1(truth, output)
+    # an arrangement made apart from the recording voices it its own way: only what it shares with the song is scored
+    precision, recall, f1 = (None, None, None) if truth.meta.get("arrangement") else onset_f1(truth, output)
     return {
         "onset_f1": f1, "onset_precision": precision, "onset_recall": recall,
         "melody_f1": melody_f1(truth, output),

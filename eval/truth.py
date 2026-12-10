@@ -1,6 +1,6 @@
 """Truth songs: audio plus what is known to be in it (notes, beats, downbeats, chords, where each note is written).
 
-Two kinds, both loaded as a Truth:
+Four kinds, all loaded as a Truth:
 - rendered: a score in tests/data/truth/piano/ or band/, played back by MuseScore and rendered with fluidsynth,
   so its timing is exact. Each also gets a rubato variant (eval.rubato): rendered audio is perfectly steady,
   which flatters the beat tracker and quantizer.
@@ -8,9 +8,9 @@ Two kinds, both loaded as a Truth:
   time-aligned notes.csv and chords.csv, and alignment.json mapping score quarters to seconds; see eval.fetch_swd.
 - MIDI-aligned: tests/data/truth/<category>/private/<song>/ with audio.wav, meta.json and truth.mid, a MIDI file in
   time with the audio (eval.fetch_slakh: pop band songs rendered from MIDI; eval.fetch_smd: real piano recordings).
-
-shortcut: no DTW for real songs that only come with a score; add score-to-audio alignment (synctoolbox) when one
-is added to the truth set.
+- arrangement: tests/data/truth/sung/private/<song>/ with audio.wav, meta.json, truth.mid, a human piano arrangement
+  made apart from the recording, and alignment.json mapping its seconds onto the recording's (eval.align, by chroma
+  DTW); beat_midi.txt and chord_midi.txt are its beats and chords. See eval.fetch_pop909.
 """
 import csv
 import json
@@ -195,6 +195,33 @@ def load_midi(song_dir: Path) -> Truth:
                  beats, downbeats, None, meta)
 
 
+def load_arrangement(song_dir: Path) -> Truth:
+    """An arrangement's notes are not the recording's, so meta["arrangement"] makes eval.metrics leave note-for-note
+    scores out; its melody, beats and chords are what any arrangement of the song shares."""
+    import mir_eval
+    import pretty_midi
+
+    from eval.align import warp_midi
+
+    meta = json.loads((song_dir / "meta.json").read_text())
+    pairs = np.array(json.loads((song_dir / "alignment.json").read_text())["midi_to_audio_seconds"])
+    midi = warp_midi(pretty_midi.PrettyMIDI(str(song_dir / "truth.mid")), pairs)
+    intervals, pitches, _, melody = midi_notes(midi, meta["melody_part"])
+    beat_rows = np.loadtxt(song_dir / "beat_midi.txt", ndmin=2)  # seconds, half-bar flag, downbeat flag
+    beats = np.interp(beat_rows[:, 0], *pairs.T)
+    chords = []
+    for line in (song_dir / "chord_midi.txt").read_text().splitlines():
+        start, end, label = line.split("\t")
+        try:
+            mir_eval.chord.split(label)
+        except mir_eval.chord.InvalidChordException:
+            label = "X"  # a label mir_eval can't read is left unscored, as "X" means in its majmin comparison
+        chords.append((float(np.interp(float(start), *pairs.T)), float(np.interp(float(end), *pairs.T)), label))
+    category = song_dir.parent.parent.name
+    return Truth(f"{category}/{song_dir.name}", category, song_dir / "audio.wav", intervals, pitches, None, melody,
+                 beats, beats[beat_rows[:, 2] == 1], chords, meta)
+
+
 def all_truths(names: list[str] | None = None):
     """Yield (name, Truth or the reason it is unavailable) for every truth song, filtered by name substrings."""
     loaders = []
@@ -204,7 +231,10 @@ def all_truths(names: list[str] | None = None):
             loaders.append((f"{category}/{path.stem}~rubato", lambda c=category, p=path: load_rendered(c, p, rubato=True)))
     for meta in sorted(TRUTH.glob("*/private/*/meta.json")):
         song = meta.parent
-        load = load_midi if (song / "truth.mid").is_file() else load_real
+        if (song / "truth.mid").is_file():
+            load = load_arrangement if (song / "alignment.json").is_file() else load_midi
+        else:
+            load = load_real
         loaders.append((f"{song.parent.parent.name}/{song.name}", lambda d=song, load=load: load(d)))
     for name, load in loaders:
         if names and not any(wanted in name for wanted in names):

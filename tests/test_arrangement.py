@@ -11,11 +11,10 @@ the output and our arrangement played on the piano SoundFont are kept in tests/o
   Correlation, not cosine: drums and voices spread a band recording's energy over all 12 pitch classes, and cosine
   then scored "every note, every beat" as high as a real arrangement (0.93 vs 0.90 on Billie Jean); it scores 0 here.
   Control: the same arrangement a tritone off, the most wrong key. The arrangement has to beat it.
-- playable: share of hand chords (one hand's notes starting together) with at most 5 notes spanning at most a 10th.
+- playable: eval.metrics.playable_pct, the share of bars whose hand chords have at most 5 notes within a 10th.
 """
 import os
 import shutil
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +22,7 @@ import pretty_midi
 import pytest
 
 from ensheet.pipeline import run
+from eval.metrics import Output, playable_pct
 from eval.truth import OUT, PIANO_SOUNDFONT, render
 
 RECORDINGS = sorted(
@@ -30,8 +30,6 @@ RECORDINGS = sorted(
     if path.suffix.lower() in {".mp3", ".wav", ".flac", ".m4a", ".ogg"}
 )
 VARIANTS = os.environ.get("ENSHEET_ARRANGEMENTS", "none,arranged,arranged+htdemucs").split(",")
-MAX_HAND_NOTES = 5
-MAX_HAND_SPAN = 16  # semitones: a major 10th, a large hand's reach
 HOP = 512
 SAMPLE_RATE = 22050
 
@@ -59,20 +57,6 @@ def _similarity(original: np.ndarray, ours: np.ndarray) -> float:
     return float(np.mean(np.sum(a * b, 0) / (np.linalg.norm(a, axis=0) * np.linalg.norm(b, axis=0) + 1e-12)))
 
 
-def _playable_share(midi: pretty_midi.PrettyMIDI) -> float:
-    """Share of hand chords within MAX_HAND_NOTES and MAX_HAND_SPAN (track 0 = right hand, 1 = left hand).
-    shortcut: notes still held from earlier onsets don't count towards a chord; count them once arrangements hold notes."""
-    chords = playable = 0
-    for hand in midi.instruments:
-        pitches_by_start = defaultdict(list)
-        for played in hand.notes:
-            pitches_by_start[round(played.start, 3)].append(played.pitch)
-        for pitches in pitches_by_start.values():
-            chords += 1
-            playable += len(pitches) <= MAX_HAND_NOTES and max(pitches) - min(pitches) <= MAX_HAND_SPAN
-    return playable / chords if chords else 1.0
-
-
 @pytest.mark.skipif(not RECORDINGS, reason="no recordings in tests/data/audio")
 @pytest.mark.skipif(shutil.which("fluidsynth") is None, reason="fluidsynth not on PATH (brew install fluid-synth)")
 @pytest.mark.parametrize("variant", VARIANTS)
@@ -91,7 +75,7 @@ def test_arrangement(recording, variant):
     midi = pretty_midi.PrettyMIDI(str(midi_path))
     original, ours = _beat_chromas(recording, rendered_path, midi.get_beats())  # our MIDI's beats are our beat grid
     similarity, wrong_key = _similarity(original, ours), _similarity(original, np.roll(ours, 6, axis=0))
-    playable = _playable_share(midi)
+    playable = playable_pct(Output(midi_path))
     print(f"\n{recording.stem} [{variant}]: sounds like {similarity:.2f} (wrong-key control {wrong_key:.2f})  "
           f"playable {playable:.2f}  notes per second {sum(len(hand.notes) for hand in midi.instruments) / midi.get_end_time():.1f}")
     assert similarity > wrong_key
