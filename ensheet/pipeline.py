@@ -3,6 +3,7 @@ ensheet.arrange) -> quantize to beats -> detect key -> export MusicXML, MIDI and
 import functools
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -93,8 +94,12 @@ def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = Non
                         np.array(cached["downbeats"]), stems)
     analysis = analyze(wav_path, separation=separation, source_path=source_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist(),
-                                "downbeats": analysis.downbeats.tolist()}))
+    # Written aside and renamed into place: another worker may read this entry while it is written, and a write cut
+    # short in place would fail that song at every level from then on.
+    partial = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    partial.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist(),
+                                   "downbeats": analysis.downbeats.tolist()}))
+    os.replace(partial, path)
     return analysis
 
 

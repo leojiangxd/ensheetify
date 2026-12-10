@@ -160,6 +160,8 @@ def heartbeat(job_id: str) -> None:
 
 
 def requeue_stale(older_than: str) -> None:
-    """Jobs whose worker died mid-run (no heartbeat since older_than) go back to queued."""
+    """Jobs whose worker died mid-run (no heartbeat since older_than) go back to queued. A NULL heartbeat is a job
+    left arranging by the in-process worker from before the column existed."""
     with connect() as connection:
-        connection.execute("UPDATE jobs SET status = 'queued' WHERE status = 'arranging' AND heartbeat_at < ?", (older_than,))
+        connection.execute("UPDATE jobs SET status = 'queued' WHERE status = 'arranging' "
+                           "AND (heartbeat_at IS NULL OR heartbeat_at < ?)", (older_than,))

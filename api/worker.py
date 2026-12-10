@@ -33,12 +33,15 @@ def main() -> None:
     db.init()
     log.info("worker ready")
     while True:
-        db.requeue_stale((datetime.now(timezone.utc) - STALE_AFTER).isoformat(timespec="seconds"))
-        job_id = db.next_queued()
-        if job_id is None:
-            time.sleep(POLL_SECONDS)
-        else:
-            process(job_id)
+        try:
+            db.requeue_stale((datetime.now(timezone.utc) - STALE_AFTER).isoformat(timespec="seconds"))
+            job_id = db.next_queued()
+            if job_id is not None:
+                process(job_id)
+                continue
+        except Exception:  # e.g. "database is locked" while the API and other workers write: retry, don't exit
+            log.exception("worker loop failed")
+        time.sleep(POLL_SECONDS)
 
 
 def process(job_id: str) -> None:
@@ -70,7 +73,10 @@ def process(job_id: str) -> None:
 
 def _heartbeat(job_id: str, stopped: threading.Event) -> None:
     while not stopped.wait(HEARTBEAT_SECONDS):
-        db.heartbeat(job_id)
+        try:
+            db.heartbeat(job_id)
+        except Exception:  # a dead heartbeat gets a running job requeued and run twice: keep beating
+            log.exception("heartbeat for job %s failed", job_id)
 
 
 def download_youtube(url: str, out_dir: Path) -> tuple[Path, str]:

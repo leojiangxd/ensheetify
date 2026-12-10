@@ -168,6 +168,15 @@ def test_job_is_claimed_once_and_requeued_when_its_worker_dies(client):
     assert db.next_queued() == job_id
 
 
+def test_job_arranging_from_before_heartbeats_is_requeued(client):
+    register(client)
+    job_id = submit(client, {"url": "https://youtu.be/abc"}).json()["id"]
+    with db.connect() as connection:
+        connection.execute("UPDATE jobs SET status = 'arranging', heartbeat_at = NULL WHERE id = ?", (job_id,))
+    db.requeue_stale("2000-01-01T00:00:00+00:00")
+    assert db.next_queued() == job_id
+
+
 def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_path):
     wav = tmp_path / "decoded.wav"
     wav.write_bytes(b"same audio")
