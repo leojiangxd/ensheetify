@@ -10,7 +10,7 @@ Upload an audio file or paste a YouTube link, pick a difficulty level, and enshe
 
 The output is an *arrangement*, not a raw transcription: the melody is preserved, the harmony is re-voiced for piano, and every bar is checked to be playable by two human hands at the level you chose.
 
-> **Status:** MVP (roadmap step 1). The rest of this README describes the target architecture; sections marked *planned* are not built yet.
+> **Status:** the MVP pipeline (transcribe, track beats and bars, quantize, export) behind a web app and job worker, an evaluation harness with oracle ablations, and Demucs separation plus a single-level melody-and-chords arranger behind `--separate` / `--arrange`. See the [roadmap](#roadmap). The design sections below describe the target architecture; those marked *planned* are not built yet.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ uv run pytest
 
 Accuracy test: drop a score into `tests/data/truth/piano/` (solo piano) or `tests/data/truth/band/` (multi-instrument): MusicXML (`.musicxml`, `.mxl`) or MuseScore (`.mscz`), e.g. from musescore.com or IMSLP. `tests/test_accuracy.py` plays it back to MIDI with MuseScore (`brew install --cask musescore`), renders that to audio with `fluidsynth` (`brew install fluid-synth`) using `tests/data/piano.sf2` for piano and pretty-midi's General MIDI SoundFont for band songs, runs the pipeline on the audio and checks onset F1, beat accuracy and whether notes are written at the same place in the bar as in the score. A plain `.mid` truth only gets onset F1. Each category has its own floors. Run `uv run pytest tests/test_accuracy.py -s` to see the scores; the rendered audio and output are kept in `tests/out/`.
 
-Report card: `uv run python -m eval.report --jobs 3 [--compare eval/baseline.json]` scores every truth song (onset F1, melody F1, beat F, downbeat F, chord accuracy, notation) and a rubato variant of each rendered score. Three scripts add songs to git-ignored `private/` folders: `uv run python -m eval.fetch_swd` (24 real voice-and-piano recordings, [Schubert Winterreise Dataset](https://zenodo.org/records/10839767), CC BY 3.0), `eval.fetch_slakh` (20 pop/rock band songs rendered from MIDI, [BabySlakh](https://zenodo.org/records/4603870), CC BY 4.0, 880 MB) and `eval.fetch_smd` (12 real piano recordings, [Saarland Music Data](https://zenodo.org/records/24585449), CC BY-NC-SA 3.0, 3.2 GB download). `uv run python -m eval.ablate` swaps in the truth's beats and/or notes to show which stage causes the errors. On Windows: fluidsynth from its [releases](https://github.com/FluidSynth/fluidsynth/releases) on PATH, `winget install Musescore.Musescore`.
+Report card: `uv run python -m eval.report --jobs 3 [--compare eval/baseline.json] [--separate htdemucs] [--arrange]` scores every truth song (onset F1, melody F1, beat F, downbeat F, chord accuracy, notation, share of playable bars) and a rubato variant of each rendered score, for the plain pipeline or the version the flags pick; `--compare` also counts the songs that got better and worse. Four scripts add songs to git-ignored `private/` folders: `uv run python -m eval.fetch_swd` (24 real voice-and-piano recordings, [Schubert Winterreise Dataset](https://zenodo.org/records/10839767), CC BY 3.0), `eval.fetch_slakh` (20 pop/rock band songs rendered from MIDI, [BabySlakh](https://zenodo.org/records/4603870), CC BY 4.0, 880 MB), `eval.fetch_smd` (12 real piano recordings, [Saarland Music Data](https://zenodo.org/records/24585449), CC BY-NC-SA 3.0, 3.2 GB download) and `eval.fetch_pop909` (sung Chinese pop: [POP909](https://github.com/music-x-lab/POP909-Dataset)'s human piano arrangements, MIT, against the original recordings found on YouTube and aligned by chroma DTW; listen to a few `overlay.wav` files, recording left and arrangement right, before trusting a batch). `uv run python -m eval.ablate` swaps in the truth's beats and/or notes to show which stage causes the errors. On Windows: fluidsynth from its [releases](https://github.com/FluidSynth/fluidsynth/releases) on PATH, `winget install Musescore.Musescore`.
 
 To run the web app, start the API, a worker and the frontend (Node 22+) in three terminals:
 
@@ -235,7 +235,20 @@ Burst: 100 songs at once                                       = 2,600 GPU-s
 
 ## Repository layout
 
-*Planned.*
+```text
+ensheetify/
+├── ensheet/        # The pipeline and CLI: pipeline.py (decode, beats, transcription, quantize, export),
+│                   #   separate.py (Demucs stems), arrange.py (rule-based melody-and-chords arranger)
+├── api/            # FastAPI service (jobs, auth) and the job worker
+├── web/            # Frontend: upload, level picker, score viewer
+├── eval/           # Report card, oracle ablations, truth loaders, fetch scripts for the truth datasets
+├── docs/           # Evaluation findings
+└── tests/          # Unit tests, accuracy floors on the committed truth scores, truth data
+```
+
+### Target layout
+
+*Planned.* Stages become separate workers so CPU and GPU work can scale apart; today they are functions in `ensheet/`.
 
 ```text
 ensheetify/
@@ -243,19 +256,24 @@ ensheetify/
 ├── api/            # FastAPI service: jobs, auth, progress stream
 ├── workers/
 │   ├── ingest/     # Download, decode, normalize, hash
-│   ├── separate/   # Source separation
+│   ├── separate/   # Source separation (today ensheet/separate.py)
 │   ├── analyze/    # Beats, key, chords, melody, transcription
 │   ├── arrange/    # Runs the arrangement engine
 │   └── render/     # Quantize, MusicXML, MIDI, PDF, MP3
-├── arranger/       # Engine: planner, generator, playability, repair, difficulty
+├── arranger/       # Engine: planner, generator, playability, repair, difficulty (today ensheet/arrange.py)
 ├── eval/           # Golden set tooling, sandbox harness, metrics, Harbor env
 └── infra/          # Docker and Kubernetes manifests
 ```
 
 ## Roadmap
 
-1. **MVP: upload to MIDI to PDF.** A single worker decodes, runs an off-the-shelf piano transcriber, quantizes, and exports MusicXML, MIDI and PDF. No separation yet. This proves the end-to-end path.
-2. **Real arrangements.** Add separation, melody and chord extraction, a rule-based arranger with the five levels, the playability check, and the browser player.
-3. **Measure it.** Build the golden set and the sandboxed evaluation harness. Every later change has to beat the numbers recorded here.
-4. **Learned arranger.** Train a transformer with a level token, then fine-tune it with RL in Harbor using the evaluation metrics as the reward. The rule-based arranger stays as the fallback.
-5. **Scale and speed.** Split CPU and GPU queues, add the stage cache, quantize models, autoscale, and add canary rollouts from the registry.
+1. **A fair test** (done): `eval.report` scores beat, downbeat, melody, chords, notation and playability on rendered scores, real recordings and sung pop songs against human piano arrangements. Every later change has to beat the recorded numbers (`--compare`).
+2. **Finding the weakest step** (done): `eval.ablate` swaps in each stage's truth; see [docs/eval-findings.md](docs/eval-findings.md).
+3. **Quick fixes** (done): meter and pickup from tracked downbeats, an analysis cache across levels, and a separate job worker.
+4. **Pulling songs apart** (in progress): Demucs separation behind `--separate`; compare against RoFormer models on the report card.
+5. **Getting the melody right** (planned): vocal pitch tracking (RMVPE or CREPE), note segmentation and grid placement.
+6. **Chords and bass** (planned): chord recognition on the harmonic stems, aligned to the beats.
+7. **Writing the piano part** (started): `--arrange` is one rule-based level. Next: the five levels, the playability check with repair, a difficulty estimate, and the in-browser player with a synced score.
+8. **Making it fast** (planned): split CPU and GPU queues with a stage cache between them, models kept loaded, FP16/INT8 inference, chunked audio with an early preview.
+9. **Handling lots of users** (planned): Postgres queue, object storage, autoscaling on queue depth (Docker and Kubernetes manifests in `infra/`), per-user limits.
+10. **The AI arranger** (planned): a transformer with a level token, fine-tuned with RL in a Harbor environment that uses the evaluation metrics as the reward. Its output still goes through the playability check, the rule-based arranger stays as the fallback, and new versions go out as canary rollouts from a model registry.

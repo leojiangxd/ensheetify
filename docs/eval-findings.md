@@ -49,10 +49,29 @@ get a right meter (17 with always-4/4) and no duple song comes out triple. An HM
 activation reached 0.699 on real songs but was dropped in favour of the simpler voting; the DBN in madmom is the
 other route if downbeats become the bottleneck.
 
+## Sung pop songs (2026-12-10)
+
+25 POP909 songs (`eval.fetch_pop909`): original recordings against human piano arrangements aligned by chroma DTW
+(quality 0.71-0.87; a wrong song scores 0.44-0.52). Only beat, downbeat, melody and chords are scored. Each version
+was scored with `eval.report --songs sung/`; the counts are songs better/worse by more than 0.01.
+
+| | melody F1 | beat F | downbeat F | chords | playable |
+|---|---|---|---|---|---|
+| plain pipeline | 0.185 | 0.740 | 0.484 | 0.466 | 0.368 |
+| `--separate htdemucs --arrange` | 0.226 (17/5) | 0.733 (2/4) | 0.352 (0/13) | 0.457 (8/14) | 0.982 (25/0) |
+
+- Melody is the weakest score on the songs users care about. Taking it from the vocals stem helps (+0.04), but
+  0.23 is still far from usable: Phase 5's vocal pitch tracking is the next lever, as on the Lieder.
+- The arrangement makes nearly every bar playable (0.37 → 0.98) at almost no cost in chords.
+- The downbeat drop is probably a measurement artifact, not a real change. Arranging doesn't touch beats or meter,
+  yet on pop909-815 the arranged sheet's measured bar lines sit 0.12 s after its own beat grid.
+  `metrics._downbeats` moves MusicXML bars onto the MIDI through the first note, which goes wrong with a pickup bar.
+  Fix that before trusting downbeat F for arranged output.
+
 ## Caveats
 
-- Pop is synthesized from MIDI with no vocals; a sung pop song is still not in the set. Add the user's own songs before
-  trusting the aggregate for sung pop.
+- Sung pop is Chinese pop from one dataset, and its answer keys are arrangements, so onset F1 and notation are not
+  scored there. Add the user's own songs before trusting the aggregate for other styles.
 - Chord accuracy compares chords derived from notes beat by beat on both sides (there are no annotations except for
   the Lieder), so it is noisy until Phase 6 outputs chords: on the band song it drops with truth notes (0.82 → 0.64).
 - Slakh audio is 16 kHz.
