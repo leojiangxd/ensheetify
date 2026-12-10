@@ -24,7 +24,8 @@ import pytest
 
 from eval import metrics
 from eval.truth import OUT, TruthUnavailable, load_rendered, rendered_truths
-from ensheet.pipeline import SEPARATION_MODELS, run
+from ensheet.pipeline import run
+from ensheet.separate import SEPARATION_MODELS
 
 # regression floors per category; raise them as the pipeline improves
 MIN_ONSET_F1 = {"piano": 0.5, "band": 0.5}

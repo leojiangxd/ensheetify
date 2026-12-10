@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 from music21 import meter, stream, tempo
 
-from ensheet.pipeline import (align_beats, arrange_for_piano, drop_double_beats, drop_stem_duplicates, extend_beats_back,
-                              infer_meter, merge_retriggers, quantize, write_tempo_map)
+from ensheet.arrange import arrange_for_piano
+from ensheet.pipeline import (align_beats, drop_double_beats, extend_beats_back, infer_meter, merge_retriggers, quantize,
+                              write_tempo_map)
+from ensheet.separate import drop_stem_duplicates
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 

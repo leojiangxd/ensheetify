@@ -1,7 +1,8 @@
 import argparse
 from pathlib import Path
 
-from ensheet.pipeline import SEPARATION_MODELS, run
+from ensheet.pipeline import run
+from ensheet.separate import SEPARATION_MODELS
 
 
 def main() -> None:
