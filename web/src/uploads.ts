@@ -20,7 +20,7 @@ export const fileUrl = (u: Upload, kind: 'midi' | 'pdf' | 'musicxml') => `/api/j
 
 export const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 
-export function youTubeId(url: string) {
+function youTubeId(url: string) {
   const u = new URL(url)
   return u.searchParams.get('v') ?? u.pathname.slice(1)
 }
@@ -38,6 +38,17 @@ export async function deleteUpload(u: Upload) {
   if (!confirm(`Delete "${displayName(u)}"? Its sheet music and files are removed for good.`)) return false
   try {
     await request(`/jobs/${u.id}`, { method: 'DELETE' })
+    return true
+  } catch (error) {
+    alert((error as Error).message)
+    return false
+  }
+}
+
+/** Re-queues a failed upload. Returns whether it worked; shows failures in an alert. */
+export async function retryUpload(u: Upload) {
+  try {
+    await request(`/jobs/${u.id}/retry`, { method: 'POST' })
     return true
   } catch (error) {
     alert((error as Error).message)

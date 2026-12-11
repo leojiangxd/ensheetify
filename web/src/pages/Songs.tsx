@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
-import { request, usePolled } from '../api'
+import { usePolled } from '../api'
 import { Header } from '../components/Header'
 import { SubmitForm } from '../components/SubmitForm'
-import { STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, type Upload } from '../uploads'
+import { STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, retryUpload, type Upload } from '../uploads'
 
 const anyPending = (jobs: Upload[]) => jobs.some(isPending)
 
@@ -12,28 +12,18 @@ function Actions({ upload, onChanged }: { upload: Upload; onChanged: () => void 
   const remove = async () => { if (await deleteUpload(upload)) onChanged() }
   const del = <button type="button" className="secondary danger" onClick={remove}>Delete</button>
   if (upload.status === 'queued') return del
-  if (upload.status === 'failed') {
-    async function retry() {
-      try {
-        await request(`/jobs/${upload.id}/retry`, { method: 'POST' })
-        onChanged()
-      } catch (error) {
-        alert((error as Error).message)
-      }
-    }
-    return (
-      <>
-        <Link to={`/songs/${upload.id}`} className="secondary">Open</Link>
-        <button type="button" className="secondary" onClick={retry}>Try again</button>
-        {del}
-      </>
-    )
-  }
+  const retry = async () => { if (await retryUpload(upload)) onChanged() }
   return (
     <>
       <Link to={`/songs/${upload.id}`} className="secondary">Open</Link>
-      <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
-      <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
+      {upload.status === 'failed' ? (
+        <button type="button" className="secondary" onClick={retry}>Try again</button>
+      ) : (
+        <>
+          <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
+          <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
+        </>
+      )}
       {del}
     </>
   )

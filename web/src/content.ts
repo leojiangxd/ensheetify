@@ -1,6 +1,6 @@
 // Copy mirrors README.md; keep the two in sync.
 
-export type Level = {
+type Level = {
   n: number
   name: string
   rightHand: string
