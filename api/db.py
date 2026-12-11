@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     status TEXT NOT NULL CHECK (status IN ('queued', 'arranging', 'ready', 'failed')),
     error TEXT,
     created_at TEXT NOT NULL,
-    heartbeat_at TEXT  -- last sign of life from the worker arranging it
+    heartbeat_at TEXT  -- heartbeat: the arranging worker refreshes this regularly to show it is still alive
 );
 CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs (user_id, created_at);
 """
@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs (user_id, created_at);
 JOB_FIELDS = "id, title, source_kind, source_url, level, status, error, created_at"
 
 
-def now() -> str:
+def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
@@ -79,7 +79,7 @@ def create_user(name: str, email: str, password_hash: str) -> dict:
     with connect() as connection:
         connection.execute(
             "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user["id"], name, email, password_hash, now()),
+            (user["id"], name, email, password_hash, utc_now()),
         )
     return user
 
@@ -89,26 +89,23 @@ def user_by_email(email: str) -> sqlite3.Row | None:
         return connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
 
 
-def create_job(user_id: str, title: str, source_kind: str, source_url: str | None, level: int, job_id: str) -> dict:
+def create_job(job_id: str, user_id: str, title: str, source_kind: str, source_url: str | None, level: int) -> dict:
     with connect() as connection:
         connection.execute(
             "INSERT INTO jobs (id, user_id, title, source_kind, source_url, level, status, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)",
-            (job_id, user_id, title, source_kind, source_url, level, now()),
+            (job_id, user_id, title, source_kind, source_url, level, utc_now()),
         )
     return get_job(job_id)
 
 
 def get_job(job_id: str, user_id: str | None = None) -> dict | None:
     """The job, or None if it doesn't exist or (when user_id is given) belongs to someone else."""
-    query = f"SELECT {JOB_FIELDS}, user_id FROM jobs WHERE id = ?"
     with connect() as connection:
-        row = connection.execute(query, (job_id,)).fetchone()
-    if row is None or (user_id is not None and row["user_id"] != user_id):
-        return None
-    job = dict(row)
-    del job["user_id"]
-    return job
+        row = connection.execute(
+            f"SELECT {JOB_FIELDS} FROM jobs WHERE id = ? AND user_id = coalesce(?, user_id)", (job_id, user_id)
+        ).fetchone()
+    return row and dict(row)
 
 
 def list_jobs(user_id: str) -> list[dict]:
@@ -120,9 +117,9 @@ def list_jobs(user_id: str) -> list[dict]:
 
 
 def update_job(job_id: str, **fields: object) -> None:
-    allowed = {"status", "error", "title"}
-    if not fields or not set(fields) <= allowed:
-        raise ValueError(f"can only update {allowed}")
+    updatable = {"status", "error", "title"}
+    if not fields or not set(fields) <= updatable:  # the names go into the SQL text, so only known columns
+        raise ValueError(f"can only update {updatable}")
     assignments = ", ".join(f"{name} = ?" for name in fields)
     with connect() as connection:
         connection.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*fields.values(), job_id))
@@ -150,18 +147,18 @@ def claim(job_id: str) -> bool:
     with connect() as connection:
         return connection.execute(
             "UPDATE jobs SET status = 'arranging', error = NULL, heartbeat_at = ? WHERE id = ? AND status = 'queued'",
-            (now(), job_id),
+            (utc_now(), job_id),
         ).rowcount == 1
 
 
-def heartbeat(job_id: str) -> None:
+def record_heartbeat(job_id: str) -> None:
     with connect() as connection:
-        connection.execute("UPDATE jobs SET heartbeat_at = ? WHERE id = ?", (now(), job_id))
+        connection.execute("UPDATE jobs SET heartbeat_at = ? WHERE id = ?", (utc_now(), job_id))
 
 
 def requeue_stale(older_than: str) -> None:
-    """Jobs whose worker died mid-run (no heartbeat since older_than) go back to queued. A NULL heartbeat is a job
-    left arranging by the in-process worker from before the column existed."""
+    """A stale job is one still marked arranging whose worker died (no heartbeat since older_than): queue it again.
+    A NULL heartbeat is a job left arranging from before the column existed."""
     with connect() as connection:
         connection.execute("UPDATE jobs SET status = 'queued' WHERE status = 'arranging' "
                            "AND (heartbeat_at IS NULL OR heartbeat_at < ?)", (older_than,))

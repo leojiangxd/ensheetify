@@ -1,47 +1,37 @@
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
-import { request, usePolled } from '../api'
+import { usePolled } from '../api'
 import { Header } from '../components/Header'
 import { SubmitForm } from '../components/SubmitForm'
-import { STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, type Upload } from '../uploads'
+import { STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, retryUpload, type Upload } from '../uploads'
 
-const anyPending = (jobs: Upload[]) => jobs.some(isPending)
+const anyPending = (uploads: Upload[]) => uploads.some(isPending)
 
-function Actions({ upload, onChanged }: { upload: Upload; onChanged: () => void }) {
+function SongActions({ upload, onChanged }: { upload: Upload; onChanged: () => void }) {
   if (upload.status === 'arranging') return null
   const remove = async () => { if (await deleteUpload(upload)) onChanged() }
-  const del = <button type="button" className="secondary danger" onClick={remove}>Delete</button>
-  if (upload.status === 'queued') return del
-  if (upload.status === 'failed') {
-    async function retry() {
-      try {
-        await request(`/jobs/${upload.id}/retry`, { method: 'POST' })
-        onChanged()
-      } catch (error) {
-        alert((error as Error).message)
-      }
-    }
-    return (
-      <>
-        <Link to={`/songs/${upload.id}`} className="secondary">Open</Link>
-        <button type="button" className="secondary" onClick={retry}>Try again</button>
-        {del}
-      </>
-    )
-  }
+  const deleteButton = <button type="button" className="secondary danger" onClick={remove}>Delete</button>
+  if (upload.status === 'queued') return deleteButton
+  const retry = async () => { if (await retryUpload(upload)) onChanged() }
   return (
     <>
       <Link to={`/songs/${upload.id}`} className="secondary">Open</Link>
-      <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
-      <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
-      {del}
+      {upload.status === 'failed' ? (
+        <button type="button" className="secondary" onClick={retry}>Try again</button>
+      ) : (
+        <>
+          <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
+          <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
+        </>
+      )}
+      {deleteButton}
     </>
   )
 }
 
 export function Songs() {
   const [level, setLevel] = useState(2)
-  const { data: jobs, error, reload } = usePolled('/jobs', anyPending)
+  const { data: uploads, error, reload } = usePolled('/jobs', anyPending)
 
   if (error?.status === 401) return <Navigate to="/login" replace />
 
@@ -59,9 +49,9 @@ export function Songs() {
           <h1 id="songs-title">My songs</h1>
           {error ? (
             <p className="notice notice-failed" role="alert">{error.message}</p>
-          ) : !jobs ? (
+          ) : !uploads ? (
             <p className="notice">Loading your songs...</p>
-          ) : jobs.length === 0 ? (
+          ) : uploads.length === 0 ? (
             <p className="notice">No songs yet. Arrange one with the form.</p>
           ) : (
             <table className="data-table">
@@ -74,21 +64,21 @@ export function Songs() {
                 </tr>
               </thead>
               <tbody>
-                {jobs.map((u) => (
-                  <tr key={u.id}>
-                    <th scope="row" className="song-name" title={displayName(u)}>
-                      <span>{u.source_url ? <a href={u.source_url} target="_blank" rel="noreferrer">{displayName(u)}</a> : displayName(u)}</span>
+                {uploads.map((upload) => (
+                  <tr key={upload.id}>
+                    <th scope="row" className="song-name" title={displayName(upload)}>
+                      <span>{upload.source_url ? <a href={upload.source_url} target="_blank" rel="noreferrer">{displayName(upload)}</a> : displayName(upload)}</span>
                     </th>
-                    <td data-label="Level">{u.level}</td>
-                    <td data-label="Uploaded"><time dateTime={u.created_at}>{formatDate(new Date(u.created_at))}</time></td>
+                    <td data-label="Level">{upload.level}</td>
+                    <td data-label="Uploaded"><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></td>
                     <td>
                       <div className="actions">
-                        {u.status !== 'ready' && (
-                          <span className={u.status === 'failed' ? 'status status-failed' : 'status'} title={u.error ?? undefined}>
-                            {STATUS_LABEL[u.status]}
+                        {upload.status !== 'ready' && (
+                          <span className={upload.status === 'failed' ? 'status status-failed' : 'status'} title={upload.error ?? undefined}>
+                            {STATUS_LABEL[upload.status]}
                           </span>
                         )}
-                        <Actions upload={u} onChanged={reload} />
+                        <SongActions upload={upload} onChanged={reload} />
                       </div>
                     </td>
                   </tr>

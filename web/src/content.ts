@@ -1,7 +1,9 @@
 // Copy mirrors README.md; keep the two in sync.
 
-export type Level = {
-  n: number
+// What each difficulty level asks of the player. rhythm is the shortest note length used (quarter notes are the
+// slowest, sixteenths the fastest; triplets squeeze three notes into the time of two).
+type Level = {
+  number: number
   name: string
   rightHand: string
   leftHand: string
@@ -10,11 +12,11 @@ export type Level = {
 }
 
 export const LEVELS: Level[] = [
-  { n: 1, name: 'Beginner', rightHand: 'Melody, single notes', leftHand: 'Chord roots, whole and half notes', rhythm: 'Quarter notes', key: 'Transposed to C, G or F' },
-  { n: 2, name: 'Easy', rightHand: 'Melody plus occasional 3rd', leftHand: 'Root plus fifth', rhythm: 'Eighth notes', key: 'At most 1 sharp or flat' },
-  { n: 3, name: 'Intermediate', rightHand: 'Melody plus 3rds and 6ths', leftHand: 'Block or broken triads', rhythm: 'Eighths, syncopation', key: 'Original key' },
-  { n: 4, name: 'Upper intermediate', rightHand: 'Melody, octaves on peaks', leftHand: 'Alberti bass, arpeggios, octave bass', rhythm: 'Sixteenth notes', key: 'Original key' },
-  { n: 5, name: 'Advanced', rightHand: 'Full voicings plus fills', leftHand: 'Stride, wide arpeggios', rhythm: 'Sixteenths plus triplets', key: 'Original key' },
+  { number: 1, name: 'Beginner', rightHand: 'Melody, single notes', leftHand: 'Chord roots, whole and half notes', rhythm: 'Quarter notes', key: 'Transposed to C, G or F' },
+  { number: 2, name: 'Easy', rightHand: 'Melody plus occasional 3rd', leftHand: 'Root plus fifth', rhythm: 'Eighth notes', key: 'At most 1 sharp or flat' },
+  { number: 3, name: 'Intermediate', rightHand: 'Melody plus 3rds and 6ths', leftHand: 'Block or broken triads', rhythm: 'Eighths, syncopation', key: 'Original key' },
+  { number: 4, name: 'Upper intermediate', rightHand: 'Melody, octaves on peaks', leftHand: 'Alberti bass, arpeggios, octave bass', rhythm: 'Sixteenth notes', key: 'Original key' },
+  { number: 5, name: 'Advanced', rightHand: 'Full voicings plus fills', leftHand: 'Stride, wide arpeggios', rhythm: 'Sixteenths plus triplets', key: 'Original key' },
 ]
 
 export const STEPS = [

@@ -1,6 +1,6 @@
 import re
 
-from ensheet.pipeline import MUSIC_TEXT_PATTERN, _draw_music_text, _flatten_text
+from ensheet.render import MUSIC_TEXT_PATTERN, _draw_music_text, _flatten_text
 
 # Verovio 6.4.1 page-2 header, trimmed
 HEADER = (

@@ -1,11 +1,12 @@
 import subprocess
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from api import db, worker
 from api.app import app
-from ensheet import pipeline
+from ensheet import analyze, ingest, pipeline, render
 
 USER = {"name": "Ada", "email": "ada@example.com", "password": "correct horse"}
 
@@ -120,7 +121,7 @@ def test_worker_failure_is_reported_and_retryable(client, monkeypatch):
 
 def test_unexpected_errors_stay_generic():
     assert worker.user_message(ValueError("internal detail")) == "Something went wrong while arranging this song."
-    assert worker.user_message(ValueError("audio longer than 10 minutes")) == "Songs can be at most 10 minutes long."
+    assert worker.user_message(ingest.AudioTooLongError("audio longer than 10 minutes")) == "Songs can be at most 10 minutes long."
 
 
 def test_name_rename_and_delete(client, monkeypatch):
@@ -130,7 +131,7 @@ def test_name_rename_and_delete(client, monkeypatch):
     assert submit(client, {"title": "x" * 201, "url": "https://youtu.be/abc"}).status_code == 400
 
     # a name the user chose survives the worker learning the video title
-    monkeypatch.setattr(worker, "download_youtube", lambda url, out_dir: (out_dir / "source.webm", "Video Title"))
+    monkeypatch.setattr(worker, "download_youtube", lambda url, job_folder: (job_folder / "source.webm", "Video Title"))
     monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, title, cache_dir: None)
     worker.process(job["id"])
     assert client.get(f"/api/jobs/{job['id']}").json()["title"] == "Moonlight Sonata"
@@ -181,10 +182,10 @@ def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_pat
     wav = tmp_path / "decoded.wav"
     wav.write_bytes(b"same audio")
     transcribed = []
-    monkeypatch.setattr(pipeline, "decode", lambda source: wav)
-    monkeypatch.setattr(pipeline, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
-    monkeypatch.setattr(pipeline, "estimate_beats", lambda wav_path: (pipeline.np.arange(0.0, 4.0), pipeline.np.array([0.0])))
-    monkeypatch.setattr(pipeline, "render", lambda analysis, *args: [])
+    monkeypatch.setattr(ingest, "decode", lambda source: wav)
+    monkeypatch.setattr(analyze, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
+    monkeypatch.setattr(analyze, "estimate_beats", lambda wav_path: (np.arange(0.0, 4.0), np.array([0.0])))
+    monkeypatch.setattr(render, "render", lambda analysis, *args: [])
     register(client)
     for level in ("2", "4"):
         worker.process(submit(client, {"level": level}, {"file": ("song.mp3", b"ID3", "audio/mpeg")}).json()["id"])

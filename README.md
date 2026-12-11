@@ -237,8 +237,9 @@ Burst: 100 songs at once                                       = 2,600 GPU-s
 
 ```text
 ensheetify/
-├── ensheet/        # The pipeline and CLI: pipeline.py (decode, beats, transcription, quantize, export),
-│                   #   separate.py (Demucs stems), arrange.py (rule-based melody-and-chords arranger)
+├── ensheet/        # The pipeline and CLI, one module per stage: ingest.py (decode), separate.py (Demucs stems),
+│                   #   analyze.py (transcription, beats, analysis cache), arrange.py (rule-based melody-and-chords
+│                   #   arranger), render.py (meter, quantize, key, export); pipeline.py chains them
 ├── api/            # FastAPI service (jobs, auth) and the job worker
 ├── web/            # Frontend: upload, level picker, score viewer
 ├── eval/           # Report card, oracle ablations, truth loaders, fetch scripts for the truth datasets

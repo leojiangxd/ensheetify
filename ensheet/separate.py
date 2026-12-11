@@ -1,10 +1,12 @@
-"""Source separation: split a song into Demucs stems so each pitched instrument is transcribed on its own."""
+"""Source separation: split a song into Demucs stems (one audio track per instrument group: vocals, bass, drums,
+other) so each pitched instrument is transcribed on its own."""
 import functools
 import subprocess
 import tempfile
 from pathlib import Path
 
-STEM_DUPLICATE_SECONDS = 0.05  # same pitch starting this close in two stems is one note (the onset test's window)
+# same pitch starting this close in two stems is one note; the eval's window for counting a note start as found
+STEM_DUPLICATE_SECONDS = 0.05
 SEPARATION_MODELS = ("htdemucs", "htdemucs_6s")  # Demucs: 4 stems (drums, bass, other, vocals); 6 adds guitar, piano
 
 

@@ -6,8 +6,8 @@ import { LEVELS, OUTPUTS, STEPS } from '../content'
 export function Landing() {
   const [level, setLevel] = useState(2)
 
-  function chooseLevel(n: number) {
-    setLevel(n)
+  function chooseLevel(newLevel: number) {
+    setLevel(newLevel)
     document.getElementById('start')?.scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       block: 'start',
@@ -44,16 +44,16 @@ export function Landing() {
               </tr>
             </thead>
             <tbody>
-              {LEVELS.map((l) => (
-                <tr key={l.n} className={l.n === level ? 'is-current' : undefined}>
-                  <th scope="row"><span className="level-num">{l.n}</span>{l.name}</th>
-                  <td data-label="Right hand">{l.rightHand}</td>
-                  <td data-label="Left hand">{l.leftHand}</td>
-                  <td data-label="Rhythm">{l.rhythm}</td>
-                  <td data-label="Key">{l.key}</td>
+              {LEVELS.map((option) => (
+                <tr key={option.number} className={option.number === level ? 'is-current' : undefined}>
+                  <th scope="row"><span className="level-num">{option.number}</span>{option.name}</th>
+                  <td data-label="Right hand">{option.rightHand}</td>
+                  <td data-label="Left hand">{option.leftHand}</td>
+                  <td data-label="Rhythm">{option.rhythm}</td>
+                  <td data-label="Key">{option.key}</td>
                   <td className="level-action">
-                    <button type="button" className="secondary" onClick={() => chooseLevel(l.n)} disabled={l.n === level}>
-                      {l.n === level ? 'Selected' : `Use level ${l.n}`}
+                    <button type="button" className="secondary" onClick={() => chooseLevel(option.number)} disabled={option.number === level}>
+                      {option.number === level ? 'Selected' : `Use level ${option.number}`}
                     </button>
                   </td>
                 </tr>
@@ -65,10 +65,10 @@ export function Landing() {
         <section className="section wrap" id="how" aria-labelledby="how-title">
           <h2 id="how-title">How it works</h2>
           <ol className="steps">
-            {STEPS.map((s) => (
-              <li key={s.title}>
-                <h3>{s.title}</h3>
-                <p>{s.body}</p>
+            {STEPS.map((step) => (
+              <li key={step.title}>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
               </li>
             ))}
           </ol>
@@ -77,11 +77,11 @@ export function Landing() {
         <section className="section wrap" id="outputs" aria-labelledby="outputs-title">
           <h2 id="outputs-title">What you get</h2>
           <ul className="outputs">
-            {OUTPUTS.map((o) => (
-              <li key={o.title}>
-                <h3>{o.title}</h3>
-                <p>{o.body}</p>
-                <button type="button" className="secondary" onClick={() => alert(`Coming soon: an example of ${o.example}.`)}>
+            {OUTPUTS.map((output) => (
+              <li key={output.title}>
+                <h3>{output.title}</h3>
+                <p>{output.body}</p>
+                <button type="button" className="secondary" onClick={() => alert(`Coming soon: an example of ${output.example}.`)}>
                   See an example
                 </button>
               </li>

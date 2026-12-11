@@ -1,4 +1,5 @@
 """Rubato variants of rendered truths: a smooth random tempo curve plus onset jitter, applied to the truth MIDI.
+Rubato is a player speeding up and slowing down freely within a piece.
 
 Rendering a score gives perfectly steady audio, which flatters the beat tracker and quantizer; human players drift
 in tempo (phrasing, ritardandos) and place single notes a little early or late.
@@ -19,7 +20,7 @@ def tempo_warp(end: float, rng: np.random.Generator) -> Callable[[np.ndarray], n
     """Map original times to rubato times: the local tempo factor f(t) swings smoothly within ±TEMPO_SWING
     and the new time is the integral of 1/f, so a faster passage takes less time."""
     knots = np.arange(0.0, end + 2 * TEMPO_CURVE_SECONDS, TEMPO_CURVE_SECONDS)
-    factors = 1 + TEMPO_SWING * np.clip(rng.normal(0, 0.6, len(knots)), -1, 1)
+    factors = 1 + TEMPO_SWING * np.clip(rng.normal(0, 0.6, len(knots)), -1, 1)  # clipped: never past TEMPO_SWING
     grid = np.linspace(0.0, knots[-1], int(knots[-1] * 100) + 1)
     tempo = np.interp(grid, knots, factors)  # piecewise linear, so the tempo never jumps
     elapsed = np.concatenate([[0.0], np.cumsum(np.diff(grid) / tempo[:-1])])

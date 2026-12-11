@@ -3,9 +3,10 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
 import { Header } from '../components/Header'
 import { LEVELS } from '../content'
-import { MAX_TITLE, STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, type Upload } from '../uploads'
+import { MAX_TITLE_LENGTH, STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, retryUpload, type Upload } from '../uploads'
 
-function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) {
+/** What sits under the title: a status notice while not ready, else the player, downloads and score. */
+function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void }) {
   if (upload.status === 'queued') {
     return <p className="notice">This song is waiting in line. It will start arranging shortly.</p>
   }
@@ -13,14 +14,7 @@ function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) 
     return <p className="notice">This song is being arranged. This page updates when it's ready.</p>
   }
   if (upload.status === 'failed') {
-    async function retry() {
-      try {
-        await request(`/jobs/${upload.id}/retry`, { method: 'POST' })
-        onRetried()
-      } catch (error) {
-        alert((error as Error).message)
-      }
-    }
+    const retry = async () => { if (await retryUpload(upload)) onRetried() }
     return (
       <div className="notice notice-failed">
         <p>Arranging this song failed. {upload.error}</p>
@@ -34,7 +28,8 @@ function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) 
         <button type="button" className="primary play" onClick={() => alert('Coming soon: this will play the arrangement and scroll the score along with it.')}>
           Play
         </button>
-        <div className="downloads" role="group" aria-label="Download">          <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
+        <div className="downloads" role="group" aria-label="Download">
+          <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
           <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
           <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
         </div>
@@ -48,7 +43,8 @@ function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) 
   )
 }
 
-function Title({ upload, onRenamed }: { upload: Upload; onRenamed: () => void }) {
+function SongTitle({ upload, onRenamed }: { upload: Upload; onRenamed: () => void }) {
+  // The name being typed while renaming; null when not renaming.
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,7 +87,7 @@ function Title({ upload, onRenamed }: { upload: Upload; onRenamed: () => void })
       <input
         id="song-title"
         className="text-input"
-        maxLength={MAX_TITLE}
+        maxLength={MAX_TITLE_LENGTH}
         value={draft}
         onChange={(e) => { setDraft(e.target.value); setError('') }}
         onKeyDown={(e) => { if (e.key === 'Escape') setDraft(null) }}
@@ -106,46 +102,37 @@ function Title({ upload, onRenamed }: { upload: Upload; onRenamed: () => void })
   )
 }
 
-function NotFound() {
-  return (
-    <>
-      <title>Song not found - ensheetify</title>
-      <Header />
-      <main className="song wrap">
-        <Link to="/songs" className="back">Back to My songs</Link>
-        <h1>Song not found</h1>
-        <p className="notice">This song doesn't exist or was removed. Pick one from My songs.</p>
-      </main>
-    </>
-  )
-}
-
 export function Song() {
   const { id } = useParams()
   const { data: upload, error, reload } = usePolled(`/jobs/${id}`, isPending)
+  const notFound = error?.status === 404
 
   if (error?.status === 401) return <Navigate to="/login" replace />
-  if (error?.status === 404) return <NotFound />
 
   return (
     <>
-      <title>{`${upload ? displayName(upload) : 'Song'} - ensheetify`}</title>
+      <title>{`${notFound ? 'Song not found' : upload ? displayName(upload) : 'Song'} - ensheetify`}</title>
       <Header />
       <main className="song wrap">
         <Link to="/songs" className="back">Back to My songs</Link>
-        {error ? (
+        {notFound ? (
+          <>
+            <h1>Song not found</h1>
+            <p className="notice">This song doesn't exist or was removed. Pick one from My songs.</p>
+          </>
+        ) : error ? (
           <p className="notice notice-failed" role="alert">{error.message}</p>
         ) : !upload ? (
           <p className="notice">Loading...</p>
         ) : (
           <>
-            <Title upload={upload} onRenamed={reload} />
+            <SongTitle upload={upload} onRenamed={reload} />
             <dl className="song-meta">
               <div><dt>Level</dt><dd>{upload.level} {LEVELS[upload.level - 1].name}</dd></div>
               <div><dt>Uploaded</dt><dd><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></dd></div>
               <div><dt>Status</dt><dd className={upload.status === 'failed' ? 'status-failed' : undefined}>{STATUS_LABEL[upload.status]}</dd></div>
             </dl>
-            <Body upload={upload} onRetried={reload} />
+            <SongBody upload={upload} onRetried={reload} />
           </>
         )}
       </main>

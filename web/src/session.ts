@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export type User = { id: string; name: string; email: string }
 
-export type Session = {
+type Session = {
   /** undefined while the first /auth/me check is in flight, null when logged out */
   user: User | null | undefined
   setUser: (user: User | null) => void
