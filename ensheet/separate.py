@@ -27,7 +27,8 @@ def separate(audio_path: Path, model_name: str) -> list[Path]:
     mix = torch.from_numpy(samples.T)
     mean, std = mix.mean(), mix.std() + 1e-8  # Demucs expects normalised input (as its own separate command does)
     with torch.no_grad():
-        sources = apply_model(model, ((mix - mean) / std)[None], device=_torch_device(), progress=False)[0] * std + mean
+        # shifts=0: the default of 1 shifts the mix by a random offset, so stems (and every score) changed run to run
+        sources = apply_model(model, ((mix - mean) / std)[None], shifts=0, device=_torch_device(), progress=False)[0] * std + mean
     stem_paths = []
     for name, source in zip(model.sources, sources):
         if name == "drums":

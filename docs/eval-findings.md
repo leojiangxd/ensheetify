@@ -57,16 +57,16 @@ was scored with `eval.report --songs sung/`; the counts are songs better/worse b
 
 | | melody F1 | beat F | downbeat F | chords | playable |
 |---|---|---|---|---|---|
-| plain pipeline | 0.185 | 0.740 | 0.484 | 0.466 | 0.368 |
-| `--separate htdemucs --arrange` | 0.226 (17/5) | 0.733 (2/4) | 0.352 (0/13) | 0.457 (8/14) | 0.982 (25/0) |
+| plain pipeline | 0.185 | 0.740 | 0.484 | 0.466 | 0.369 |
+| `--separate htdemucs --arrange` | 0.228 (16/5) | 0.736 (4/4) | 0.483 (4/3) | 0.456 (9/14) | 0.985 (25/0) |
 
 - Melody is the weakest score on the songs users care about. Taking it from the vocals stem helps (+0.04), but
   0.23 is still far from usable: Phase 5's vocal pitch tracking is the next lever, as on the Lieder.
-- The arrangement makes nearly every bar playable (0.37 → 0.98) at almost no cost in chords.
-- The downbeat drop is probably a measurement artifact, not a real change. Arranging doesn't touch beats or meter,
-  yet on pop909-815 the arranged sheet's measured bar lines sit 0.12 s after its own beat grid.
-  `metrics._downbeats` moves MusicXML bars onto the MIDI through the first note, which goes wrong with a pickup bar.
-  Fix that before trusting downbeat F for arranged output.
+- The arrangement makes nearly every bar playable (0.37 → 0.99) at almost no cost in chords.
+- Arranging leaves beats and bars as they were (downbeat F 0.483 vs 0.484). An earlier run showed 0.352: the metric
+  lined bars up by the first note, which `write_tempo_map` clamps to 0 s when beat 0 is before 0 s.
+- Demucs now separates without its random time shift (`shifts=0`), so the separated variants score the same on
+  every run; before, they moved by up to a few hundredths per song between runs.
 
 ## Caveats
 
