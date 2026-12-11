@@ -10,6 +10,7 @@ from pathlib import Path
 import mir_eval
 import numpy as np
 
+from ensheet.render import SHARP_NAMES
 from eval.truth import Truth, midi_notes
 
 ONSET_TOLERANCE_SECONDS = 0.05  # mir_eval's standard onset window
@@ -17,7 +18,6 @@ NOTATION_WINDOW_QUARTERS = 8  # two bars of 4/4
 CHORD_ONSET_SECONDS = 0.03  # one hand's notes starting this close together are struck as one chord
 MAX_HAND_NOTES = 5
 MAX_HAND_SPAN = 16  # semitones: a major 10th, a large hand's reach
-PITCH_CLASSES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 MAJOR, MINOR = np.zeros(12), np.zeros(12)
 MAJOR[[0, 4, 7]] = 1
 MINOR[[0, 3, 7]] = 1
@@ -39,7 +39,7 @@ class Output:
 
 def _beats(midi_path: Path, midi) -> np.ndarray:
     """Beat times of a pipeline MIDI: every quarter tick in phase with its tempo changes (one per beat, see
-    pipeline.write_tempo_map). get_beats counts quarters from tick 0, which is partway into beat 0 when the grid was
+    ensheet.render.write_tempo_map). get_beats counts quarters from tick 0, which is partway into beat 0 when the grid was
     extended back before 0 s; get_tempo_changes drops a change that repeats the tempo, i.e. beats of equal length."""
     import mido
 
@@ -174,7 +174,7 @@ def chords_from_notes(intervals: np.ndarray, pitches: np.ndarray, beats: np.ndar
         scores = [(np.roll(template, root) @ profile, root, quality)
                   for root in range(12) for template, quality in ((MAJOR, "maj"), (MINOR, "min"))]
         _, root, quality = max(scores)
-        chords.append((float(start), float(end), f"{PITCH_CLASSES[root]}:{quality}"))
+        chords.append((float(start), float(end), f"{SHARP_NAMES[root]}:{quality}"))
     return chords
 
 

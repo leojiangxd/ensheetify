@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ensheet.pipeline import MAX_DURATION_SECONDS
+from ensheet.ingest import MAX_DURATION_SECONDS
 
 DATA = Path(__file__).parent.parent / "tests" / "data"
 TRUTH = DATA / "truth"

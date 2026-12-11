@@ -7,9 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
+from ensheet.ingest import SAMPLE_RATE
 from eval.truth import PIANO_SOUNDFONT, render
 
-SAMPLE_RATE = 22050
 HOP = 1024  # 46 ms frames; the smoothing below lands each pair well inside a frame
 PAIR_SECONDS = 5.0
 # each pair is the median offset of the DTW path within this window. The path wobbles by a few frames, which with a

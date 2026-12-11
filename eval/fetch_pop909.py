@@ -46,7 +46,7 @@ def main() -> None:
     import pretty_midi
     import yt_dlp
 
-    from ensheet.pipeline import decode
+    from ensheet.ingest import decode
 
     parser = argparse.ArgumentParser(prog="python -m eval.fetch_pop909")
     parser.add_argument("--count", type=int, default=30, help="songs to try, spread evenly over the 909")

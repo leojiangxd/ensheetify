@@ -30,7 +30,9 @@ CELLS = {  # cell name -> (truth beats, truth downbeats, truth notes)
 
 
 def ablate(truth: Truth, separation: str | None = None, arrange: bool = False) -> dict[str, dict]:
-    from ensheet.pipeline import analyze, decode, render
+    from ensheet.analyze import analyze
+    from ensheet.ingest import decode
+    from ensheet.render import render
 
     wav_path = decode(truth.audio)
     estimated = analyze(wav_path, separation=separation, source_path=truth.audio)

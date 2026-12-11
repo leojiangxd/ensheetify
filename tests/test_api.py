@@ -1,11 +1,12 @@
 import subprocess
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from api import db, worker
 from api.app import app
-from ensheet import pipeline
+from ensheet import analyze, ingest, pipeline, render
 
 USER = {"name": "Ada", "email": "ada@example.com", "password": "correct horse"}
 
@@ -181,10 +182,10 @@ def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_pat
     wav = tmp_path / "decoded.wav"
     wav.write_bytes(b"same audio")
     transcribed = []
-    monkeypatch.setattr(pipeline, "decode", lambda source: wav)
-    monkeypatch.setattr(pipeline, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
-    monkeypatch.setattr(pipeline, "estimate_beats", lambda wav_path: (pipeline.np.arange(0.0, 4.0), pipeline.np.array([0.0])))
-    monkeypatch.setattr(pipeline, "render", lambda analysis, *args: [])
+    monkeypatch.setattr(ingest, "decode", lambda source: wav)
+    monkeypatch.setattr(analyze, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
+    monkeypatch.setattr(analyze, "estimate_beats", lambda wav_path: (np.arange(0.0, 4.0), np.array([0.0])))
+    monkeypatch.setattr(render, "render", lambda analysis, *args: [])
     register(client)
     for level in ("2", "4"):
         worker.process(submit(client, {"level": level}, {"file": ("song.mp3", b"ID3", "audio/mpeg")}).json()["id"])

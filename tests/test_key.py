@@ -1,6 +1,6 @@
 import numpy as np
 
-from ensheet.pipeline import apply_key, quantize
+from ensheet.render import apply_key, quantize
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 

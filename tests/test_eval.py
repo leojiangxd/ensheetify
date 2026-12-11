@@ -6,7 +6,7 @@ import pytest
 import pretty_midi
 from music21 import meter, note, stream
 
-from ensheet.pipeline import quantize, write_tempo_map
+from ensheet.render import quantize, write_tempo_map
 from eval.fetch_swd import measures_to_quarters
 from eval.align import HOP, SAMPLE_RATE, SMOOTH_SECONDS, quality, warp_pairs
 from eval.metrics import Output, chords_from_notes, playable_pct, score

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from api import db
-from ensheet import pipeline
+from ensheet import ingest, pipeline
 
 log = logging.getLogger(__name__)
 
@@ -93,8 +93,8 @@ def download_youtube(url: str, out_dir: Path) -> tuple[Path, str]:
         info = downloader.extract_info(url, download=False)
         if info.get("is_live"):
             raise JobError("Live streams can't be arranged.")
-        if (info.get("duration") or 0) > pipeline.MAX_DURATION_SECONDS:
-            raise JobError(f"Songs can be at most {pipeline.MAX_DURATION_SECONDS // 60} minutes long.")
+        if (info.get("duration") or 0) > ingest.MAX_DURATION_SECONDS:
+            raise JobError(f"Songs can be at most {ingest.MAX_DURATION_SECONDS // 60} minutes long.")
         info = downloader.process_ie_result(info, download=True)
         return Path(downloader.prepare_filename(info)), info.get("title") or url
 
@@ -105,8 +105,8 @@ def user_message(error: Exception) -> str:
         return "This file couldn't be read as audio."
     if isinstance(error, JobError):
         return str(error)
-    if isinstance(error, ValueError) and str(error).startswith("audio longer than"):  # raised by pipeline.decode
-        return f"Songs can be at most {pipeline.MAX_DURATION_SECONDS // 60} minutes long."
+    if isinstance(error, ValueError) and str(error).startswith("audio longer than"):  # raised by ingest.decode
+        return f"Songs can be at most {ingest.MAX_DURATION_SECONDS // 60} minutes long."
     if type(error).__name__ == "DownloadError":  # yt_dlp.utils.DownloadError, without importing yt_dlp here
         return "This YouTube video couldn't be downloaded."
     return "Something went wrong while arranging this song."
