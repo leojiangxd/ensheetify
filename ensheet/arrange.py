@@ -1,4 +1,9 @@
-"""Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left."""
+"""Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left.
+
+Notes come per stem, one instrument group that Demucs separated from the mix (vocals, bass, other), or as one
+"audio" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
+C# 1, ... B 11), i.e. the MIDI pitch % 12.
+"""
 import numpy as np
 
 from ensheet.separate import STEM_DUPLICATE_SECONDS, drop_stem_duplicates
@@ -80,7 +85,7 @@ def _beat_weights(notes, start: float, end: float) -> dict[int, float]:
 def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int, pickup_beats: int):
     voicings = []
     for start, end in zip(beat_times[:-1], beat_times[1:]):
-        chroma = np.zeros(12)
+        chroma = np.zeros(12)  # how much each pitch class sounds in this beat: the beat's harmony, octaves folded
         for pitch, weight in _beat_weights(harmony_notes, start, end).items():
             chroma[pitch % 12] += weight
         bass = _beat_weights(bass_notes, start, end)
@@ -99,8 +104,11 @@ def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int
         bass = BASS_LOWEST_PITCH + (bass_class - BASS_LOWEST_PITCH) % 12
         tones = [int(pitch_class) for pitch_class in np.argsort(-chroma)
                  if pitch_class != bass_class and chroma[pitch_class] >= CHORD_TONE_SHARE * chroma.max()][:CHORD_TONES]
+        # each tone goes just above the bass, or an octave higher when that is only 1-2 semitones up, where a low
+        # second sounds muddy; the chord stays within a 10th
         pitches = [bass] + sorted(bass + (pitch_class - bass) % 12 + (12 if (pitch_class - bass) % 12 < 3 else 0) for pitch_class in tones)
         start, end = beat_times[index], beat_times[index + 1]
+        # the previous chord is held over this beat when it repeats, unless this beat starts a bar
         held = events and (index - pickup_beats) % bar_beats and abs(events[-1][0][1] - start) < 1e-9 and [e[2] for e in events[-1]] == pitches
         if held:
             events[-1] = [(held_start, end, pitch, amplitude) for held_start, _, pitch, amplitude in events[-1]]

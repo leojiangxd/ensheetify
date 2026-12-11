@@ -1,5 +1,5 @@
-"""Oracle ablations: swap a pipeline stage's output for the truth's and see how much the report card improves.
-The stage whose oracle helps most is where the error comes from.
+"""Oracle ablations: swap a pipeline stage's output for the truth's (an "oracle", a perfect stage) and see how much
+the report card improves. The stage whose oracle helps most is where the error comes from.
 
     uv run python -m eval.ablate [--songs NAME...] [--out tests/out/ablation.json] [--jobs N]
                                  [--separate htdemucs|htdemucs_6s] [--arrange]
@@ -14,13 +14,12 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from eval import metrics
 from ensheet.separate import SEPARATION_MODELS
-from eval.report import COLUMNS, aggregate, print_table, variant_name
+from eval.report import COLUMNS, aggregate, print_table, rounded_scores, variant_name
 from eval.truth import OUT, Truth, all_truths
 
-ORACLE_AMPLITUDE = 0.6
-CELLS = {  # cell name -> (truth beats, truth downbeats, truth notes)
+ORACLE_AMPLITUDE = 0.6  # loudness (0-1) given to truth notes, which have none: a fixed mid-range value
+CELLS = {  # cell of the ablation table -> (truth beats, truth downbeats, truth notes)
     "tracked beats, transcribed notes": (False, False, False),
     "truth downbeats only": (False, True, False),
     "truth beats, transcribed notes": (True, True, False),
@@ -51,9 +50,8 @@ def ablate(truth: Truth, separation: str | None = None, arrange: bool = False) -
                    / cell.replace(", ", "_").replace(" ", "-"))
         outputs = render(analysis, out_dir, truth.audio.stem, arrange=arrange)
         midi_path = next(path for path in outputs if path.suffix == ".mid")
-        scores = metrics.score(truth, midi_path)
-        results[cell] = {column: None if scores[column] is None else round(float(scores[column]), 4) for column in COLUMNS}
-        results[cell]["category"] = truth.category
+        scores = rounded_scores(truth, midi_path)
+        results[cell] = {column: scores[column] for column in COLUMNS} | {"category": truth.category}
     return results
 
 

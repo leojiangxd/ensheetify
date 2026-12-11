@@ -1,4 +1,5 @@
 """Truth songs: audio plus what is known to be in it (notes, beats, downbeats, chords, where each note is written).
+The report card (eval.report) scores the pipeline's output against these. A downbeat is the first beat of a bar.
 
 Four kinds, all loaded as a Truth:
 - rendered: a score in tests/data/truth/piano/ or band/, played back by MuseScore and rendered with fluidsynth,
@@ -10,9 +11,11 @@ Four kinds, all loaded as a Truth:
   time with the audio (eval.fetch_slakh: pop band songs rendered from MIDI; eval.fetch_smd: real piano recordings).
 - arrangement: tests/data/truth/sung/private/<song>/ with audio.wav, meta.json, truth.mid, a human piano arrangement
   made apart from the recording, and alignment.json mapping its seconds onto the recording's (eval.align, by chroma
-  DTW); beat_midi.txt and chord_midi.txt are its beats and chords. See eval.fetch_pop909.
+  DTW: matching the two pieces' harmony frame by frame); beat_midi.txt and chord_midi.txt are its beats and chords.
+  See eval.fetch_pop909.
 """
 import csv
+import functools
 import json
 import os
 import shutil
@@ -29,8 +32,12 @@ TRUTH = DATA / "truth"
 OUT = Path(__file__).parent.parent / "tests" / "out"  # rendered audio and pipeline output, overwritten each run
 PIANO_SOUNDFONT = Path(os.environ.get("ENSHEET_SOUNDFONT", DATA / "piano.sf2"))
 SCORE_SUFFIXES = {".musicxml", ".mxl", ".xml", ".mscz"}
-# notes starting within this of each other count as one onset when taking the top line (skyline) as melody
+# notes starting within this of each other count as one onset (note start) when taking the top line (skyline) as melody
 SKYLINE_ONSET_SECONDS = 0.03
+# rendered truths stay under the pipeline's length limit: notes stop 10 s before it, so their release tails fit
+# in audio cut 5 s before it
+NOTE_CUTOFF_SECONDS = MAX_DURATION_SECONDS - 10
+AUDIO_CUTOFF_SECONDS = MAX_DURATION_SECONDS - 5
 
 
 class TruthUnavailable(Exception):
@@ -44,15 +51,16 @@ class Truth:
     audio: Path
     intervals: np.ndarray  # (n, 2) seconds, pitched notes only
     pitches: np.ndarray  # (n,) MIDI
-    quarters: np.ndarray | None  # (n,) written onset in quarters from the score's start; None for a MIDI truth
+    quarters: np.ndarray | None  # (n,) where each note is written, in quarter notes from the start; None for MIDI truths
     melody: np.ndarray  # (n,) bool, the notes of the melody line
     beats: np.ndarray  # seconds
     downbeats: np.ndarray  # seconds
-    chords: list[tuple[float, float, str]] | None  # (start s, end s, Harte label); None: derive from the notes
+    chords: list[tuple[float, float, str]] | None  # (start s, end s, label like "C:maj"); None: derive from the notes
     meta: dict = field(default_factory=dict)
 
 
 def musescore() -> str | None:
+    """Path of the MuseScore program, or None if it isn't installed."""
     candidates = [*Path("/Applications").glob("MuseScore*.app/Contents/MacOS/mscore"),
                   *Path(os.environ.get("ProgramFiles", r"C:\Program Files")).glob("MuseScore*/bin/MuseScore*.exe")]
     return (os.environ.get("ENSHEET_MUSESCORE") or shutil.which("mscore")
@@ -66,21 +74,22 @@ def score_midi(score_path: Path, out_dir: Path) -> Path:
 
     if score_path.suffix == ".mid":
         return score_path
-    if musescore() is None:
+    musescore_path = musescore()
+    if musescore_path is None:
         raise TruthUnavailable("scores need MuseScore to play them (install MuseScore 4, or set ENSHEET_MUSESCORE)")
     midi_path = out_dir / f"{score_path.stem}.truth.mid"
-    subprocess.run([musescore(), "-o", str(midi_path), str(score_path)], check=True, capture_output=True)
+    subprocess.run([musescore_path, "-o", str(midi_path), str(score_path)], check=True, capture_output=True)
     midi = pretty_midi.PrettyMIDI(str(midi_path))
-    if midi.get_end_time() > MAX_DURATION_SECONDS - 10:  # keep the start
+    if midi.get_end_time() > NOTE_CUTOFF_SECONDS:  # keep the start
         for instrument in midi.instruments:
-            instrument.notes = [n for n in instrument.notes if n.end < MAX_DURATION_SECONDS - 10]
+            instrument.notes = [n for n in instrument.notes if n.end < NOTE_CUTOFF_SECONDS]
         midi.write(str(midi_path))
     return midi_path
 
 
-def render(midi_path: Path, wav_path: Path, soundfont: Path) -> None:
-    """Synthesize the MIDI with the SoundFont; fluidsynth keeps its timing exactly, starting at 0 s.
-    Audio past the pipeline's 10-minute limit is cut (score_midi already dropped the notes there)."""
+def synthesize(midi_path: Path, wav_path: Path, soundfont: Path) -> None:
+    """Play the MIDI into a WAV with the SoundFont (a bank of recorded instrument samples); fluidsynth keeps its
+    timing exactly, starting at 0 s. Audio past AUDIO_CUTOFF_SECONDS is cut (score_midi already dropped the notes)."""
     import soundfile
 
     if shutil.which("fluidsynth") is None:
@@ -92,17 +101,18 @@ def render(midi_path: Path, wav_path: Path, soundfont: Path) -> None:
         check=True, capture_output=True,
     )
     samples, sample_rate = soundfile.read(str(wav_path))
-    if len(samples) > (MAX_DURATION_SECONDS - 5) * sample_rate:
-        soundfile.write(str(wav_path), samples[: (MAX_DURATION_SECONDS - 5) * sample_rate], sample_rate)
+    if len(samples) > AUDIO_CUTOFF_SECONDS * sample_rate:
+        soundfile.write(str(wav_path), samples[: AUDIO_CUTOFF_SECONDS * sample_rate], sample_rate)
 
 
 def midi_notes(midi, melody_part: str | None = None):
-    """(intervals s, pitches, onsets in quarters from the MIDI's grid, melody mask) of every non-drum note of a
-    PrettyMIDI. The melody is the top line of the instrument whose name contains melody_part, or of the first one."""
-    pitched = [inst for inst in midi.instruments if not inst.is_drum]
-    melody_instrument = next((inst for inst in pitched if melody_part and melody_part.lower() in inst.name.lower()),
+    """(intervals in seconds, pitches, onsets in quarter notes on the MIDI's grid, melody mask) of every non-drum note
+    of a PrettyMIDI. The melody is the top line of the instrument whose name contains melody_part, or of the first one."""
+    pitched = [instrument for instrument in midi.instruments if not instrument.is_drum]
+    melody_instrument = next((instrument for instrument in pitched
+                              if melody_part and melody_part.lower() in instrument.name.lower()),
                              pitched[0] if pitched else None)
-    notes = [(n, inst is melody_instrument) for inst in pitched for n in inst.notes]
+    notes = [(n, instrument is melody_instrument) for instrument in pitched for n in instrument.notes]
     intervals = np.array([[n.start, n.end] for n, _ in notes]).reshape(-1, 2)
     pitches = np.array([n.pitch for n, _ in notes], dtype=int)
     quarters = np.array([midi.time_to_tick(n.start) / midi.resolution for n, _ in notes])
@@ -110,17 +120,28 @@ def midi_notes(midi, melody_part: str | None = None):
     return intervals, pitches, quarters, skyline(intervals, pitches, in_melody_part)
 
 
+def onset_groups(starts: np.ndarray, window_seconds: float, candidates: np.ndarray):
+    """Yield the indices of candidate notes in order of start, one list per group of notes starting within
+    window_seconds of the group's first: played together, they are one chord or one onset."""
+    group: list[int] = []
+    for index in np.argsort(starts, kind="stable"):
+        if not candidates[index]:
+            continue
+        if group and starts[index] - starts[group[0]] > window_seconds:
+            yield group
+            group = []
+        group.append(index)
+    if group:
+        yield group
+
+
 def skyline(intervals: np.ndarray, pitches: np.ndarray, candidates: np.ndarray | None = None) -> np.ndarray:
-    """Mask of the highest note at each onset (onsets within SKYLINE_ONSET_SECONDS are one) among candidates."""
+    """Mask of the highest candidate note at each onset: the "skyline", a simple stand-in for the melody, which is
+    usually the top voice."""
     candidates = np.ones(len(pitches), dtype=bool) if candidates is None else candidates
     mask = np.zeros(len(pitches), dtype=bool)
-    group: list[int] = []
-    for index in [*(i for i in np.argsort(intervals[:, 0], kind="stable") if candidates[i]), None]:
-        if group and (index is None or intervals[index, 0] - intervals[group[0], 0] > SKYLINE_ONSET_SECONDS):
-            mask[max(group, key=lambda member: pitches[member])] = True
-            group = []
-        if index is not None:
-            group.append(index)
+    for group in onset_groups(intervals[:, 0], SKYLINE_ONSET_SECONDS, candidates):
+        mask[max(group, key=lambda index: pitches[index])] = True
     return mask
 
 
@@ -131,6 +152,7 @@ def rendered_truths() -> list[tuple[str, Path]]:
 
 
 def load_rendered(category: str, score_path: Path, rubato: bool = False) -> Truth:
+    """A score played back to MIDI and synthesized, optionally with rubato (expressive tempo changes, eval.rubato)."""
     import pretty_midi
 
     name = f"{category}/{score_path.stem}" + ("~rubato" if rubato else "")
@@ -154,19 +176,20 @@ def load_rendered(category: str, score_path: Path, rubato: bool = False) -> Trut
     else:  # General MIDI, so each part plays with its instrument
         soundfont = Path(os.environ.get("ENSHEET_BAND_SOUNDFONT") or Path(pretty_midi.__file__).parent / "TimGM6mb.sf2")
     audio = out_dir / f"{score_path.stem}.wav"
-    render(midi_path, audio, soundfont)
+    synthesize(midi_path, audio, soundfont)
     return Truth(name, category, audio, intervals, pitches, None if score_path.suffix == ".mid" else quarters, melody,
                  beats, downbeats, None, meta)
 
 
 def load_real(song_dir: Path) -> Truth:
+    """A recording with SWD's time-aligned annotations (eval.fetch_swd)."""
     meta = json.loads((song_dir / "meta.json").read_text())
-    rows = _read_csv(song_dir / "notes.csv")
+    rows = read_swd_csv(song_dir / "notes.csv")
     intervals = np.array([[float(row["start"]), float(row["end"])] for row in rows]).reshape(-1, 2)
     intervals[:, 1] = np.maximum(intervals[:, 1], intervals[:, 0] + 0.01)  # a few annotations end where they start
     pitches = np.array([int(row["pitch"]) for row in rows], dtype=int)
     melody = skyline(intervals, pitches, np.array([row["instrument"] == meta["melody_instrument"] for row in rows]))
-    chords = [(float(row["start"]), float(row["end"]), row["majmin"]) for row in _read_csv(song_dir / "chords.csv")]
+    chords = [(float(row["start"]), float(row["end"]), row["majmin"]) for row in read_swd_csv(song_dir / "chords.csv")]
 
     alignment = json.loads((song_dir / "alignment.json").read_text())
     points = np.array(alignment["points"])  # (quarter, seconds) pairs, increasing in both
@@ -182,6 +205,7 @@ def load_real(song_dir: Path) -> Truth:
 
 
 def load_midi(song_dir: Path) -> Truth:
+    """A recording with a MIDI file in time with it (eval.fetch_slakh, eval.fetch_smd)."""
     import pretty_midi
 
     meta = json.loads((song_dir / "meta.json").read_text())
@@ -215,7 +239,7 @@ def load_arrangement(song_dir: Path) -> Truth:
         try:
             mir_eval.chord.split(label)
         except mir_eval.chord.InvalidChordException:
-            label = "X"  # a label mir_eval can't read is left unscored, as "X" means in its majmin comparison
+            label = "X"  # mir_eval leaves "X" (unknown chord) out of the score, which is right for a label it can't read
         chords.append((float(np.interp(float(start), *pairs.T)), float(np.interp(float(end), *pairs.T)), label))
     category = song_dir.parent.parent.name
     return Truth(f"{category}/{song_dir.name}", category, song_dir / "audio.wav", intervals, pitches, None, melody,
@@ -226,16 +250,16 @@ def all_truths(names: list[str] | None = None):
     """Yield (name, Truth or the reason it is unavailable) for every truth song, filtered by name substrings."""
     loaders = []
     for category, path in rendered_truths():
-        loaders.append((f"{category}/{path.stem}", lambda c=category, p=path: load_rendered(c, p)))
+        loaders.append((f"{category}/{path.stem}", functools.partial(load_rendered, category, path)))
         if path.suffix != ".mid":
-            loaders.append((f"{category}/{path.stem}~rubato", lambda c=category, p=path: load_rendered(c, p, rubato=True)))
-    for meta in sorted(TRUTH.glob("*/private/*/meta.json")):
-        song = meta.parent
-        if (song / "truth.mid").is_file():
-            load = load_arrangement if (song / "alignment.json").is_file() else load_midi
+            loaders.append((f"{category}/{path.stem}~rubato", functools.partial(load_rendered, category, path, rubato=True)))
+    for meta_path in sorted(TRUTH.glob("*/private/*/meta.json")):
+        song_dir = meta_path.parent
+        if (song_dir / "truth.mid").is_file():
+            load = load_arrangement if (song_dir / "alignment.json").is_file() else load_midi
         else:
             load = load_real
-        loaders.append((f"{song.parent.parent.name}/{song.name}", lambda d=song, load=load: load(d)))
+        loaders.append((f"{song_dir.parent.parent.name}/{song_dir.name}", functools.partial(load, song_dir)))
     for name, load in loaders:
         if names and not any(wanted in name for wanted in names):
             continue
@@ -245,6 +269,7 @@ def all_truths(names: list[str] | None = None):
             yield name, str(error)
 
 
-def _read_csv(path: Path) -> list[dict]:
+def read_swd_csv(path: Path) -> list[dict]:
+    """Rows of an SWD annotation file, which separates columns with semicolons."""
     with path.open(newline="", encoding="utf-8") as file:
         return list(csv.DictReader(file, delimiter=";"))
