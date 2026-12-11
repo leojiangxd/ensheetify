@@ -10,7 +10,7 @@ Upload an audio file or paste a YouTube link, pick a difficulty level, and enshe
 
 The output is an *arrangement*, not a raw transcription: the melody is preserved, the harmony is re-voiced for piano, and every bar is checked to be playable by two human hands at the level you chose.
 
-> **Status:** MVP (roadmap step 1). The rest of this README describes the target architecture; sections marked *planned* are not built yet.
+> **Status:** [roadmap](#roadmap) step 1 (MVP) and step 3 (measurement) are done; step 2 (real arrangements) is in progress: Demucs separation and a single-level arranger behind `--separate` / `--arrange`. The design sections below describe the target architecture; those marked *planned* are not built yet.
 
 ## Quick start
 
@@ -24,16 +24,19 @@ uv run pytest
 
 Accuracy test: drop a score into `tests/data/truth/piano/` (solo piano) or `tests/data/truth/band/` (multi-instrument): MusicXML (`.musicxml`, `.mxl`) or MuseScore (`.mscz`), e.g. from musescore.com or IMSLP. `tests/test_accuracy.py` plays it back to MIDI with MuseScore (`brew install --cask musescore`), renders that to audio with `fluidsynth` (`brew install fluid-synth`) using `tests/data/piano.sf2` for piano and pretty-midi's General MIDI SoundFont for band songs, runs the pipeline on the audio and checks onset F1, beat accuracy and whether notes are written at the same place in the bar as in the score. A plain `.mid` truth only gets onset F1. Each category has its own floors. Run `uv run pytest tests/test_accuracy.py -s` to see the scores; the rendered audio and output are kept in `tests/out/`.
 
-To run the web app, start the API and the frontend (Node 22+) in two terminals:
+Report card: `uv run python -m eval.report --jobs 3 [--compare eval/baseline.json] [--separate htdemucs] [--arrange]` scores every truth song (onset F1, melody F1, beat F, downbeat F, chord accuracy, notation, share of playable bars) and a rubato variant of each rendered score, for the plain pipeline or the version the flags pick; `--compare` also counts the songs that got better and worse. Four scripts add songs to git-ignored `private/` folders: `uv run python -m eval.fetch_swd` (24 real voice-and-piano recordings, [Schubert Winterreise Dataset](https://zenodo.org/records/10839767), CC BY 3.0), `eval.fetch_slakh` (20 pop/rock band songs rendered from MIDI, [BabySlakh](https://zenodo.org/records/4603870), CC BY 4.0, 880 MB), `eval.fetch_smd` (12 real piano recordings, [Saarland Music Data](https://zenodo.org/records/24585449), CC BY-NC-SA 3.0, 3.2 GB download) and `eval.fetch_pop909` (sung Chinese pop: [POP909](https://github.com/music-x-lab/POP909-Dataset)'s human piano arrangements, MIT, against the original recordings found on YouTube and aligned by chroma DTW; listen to a few `overlay.wav` files, recording left and arrangement right, before trusting a batch). `uv run python -m eval.ablate` swaps in the truth's beats and/or notes to show which stage causes the errors. On Windows: fluidsynth from its [releases](https://github.com/FluidSynth/fluidsynth/releases) on PATH, `winget install Musescore.Musescore`.
+
+To run the web app, start the API, a worker and the frontend (Node 22+) in three terminals:
 
 ```sh
 uv run uvicorn api.app:app --reload     # http://127.0.0.1:8000, stores everything in data/ (git-ignored)
+uv run python -m api.worker             # runs queued songs through the pipeline; start more for more throughput
 cd web && npm install && npm run dev    # http://127.0.0.1:5173, proxies /api to the API
 ```
 
-The API is a lean MVP: FastAPI with SQLite, files on local disk, and one background worker thread that runs the pipeline below. Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
+The API is a lean MVP: FastAPI with SQLite, files on local disk, and separate worker processes that claim queued jobs from the database and run the pipeline below (a job whose worker dies is queued again after 3 minutes). Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
 
-The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
+The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. `--separate` adds Demucs stems and `--arrange` a single-level melody-and-chords arranger; the five levels and the full playability check are still planned (roadmap step 2).
 
 ---
 
@@ -232,7 +235,20 @@ Burst: 100 songs at once                                       = 2,600 GPU-s
 
 ## Repository layout
 
-*Planned.*
+```text
+ensheetify/
+├── ensheet/        # The pipeline and CLI: pipeline.py (decode, beats, transcription, quantize, export),
+│                   #   separate.py (Demucs stems), arrange.py (rule-based melody-and-chords arranger)
+├── api/            # FastAPI service (jobs, auth) and the job worker
+├── web/            # Frontend: upload, level picker, score viewer
+├── eval/           # Report card, oracle ablations, truth loaders, fetch scripts for the truth datasets
+├── docs/           # Evaluation findings
+└── tests/          # Unit tests, accuracy floors on the committed truth scores, truth data
+```
+
+### Target layout
+
+*Planned.* Stages become separate workers so CPU and GPU work can scale apart; today they are functions in `ensheet/`.
 
 ```text
 ensheetify/
@@ -240,19 +256,31 @@ ensheetify/
 ├── api/            # FastAPI service: jobs, auth, progress stream
 ├── workers/
 │   ├── ingest/     # Download, decode, normalize, hash
-│   ├── separate/   # Source separation
+│   ├── separate/   # Source separation (today ensheet/separate.py)
 │   ├── analyze/    # Beats, key, chords, melody, transcription
 │   ├── arrange/    # Runs the arrangement engine
 │   └── render/     # Quantize, MusicXML, MIDI, PDF, MP3
-├── arranger/       # Engine: planner, generator, playability, repair, difficulty
+├── arranger/       # Engine: planner, generator, playability, repair, difficulty (today ensheet/arrange.py)
 ├── eval/           # Golden set tooling, sandbox harness, metrics, Harbor env
 └── infra/          # Docker and Kubernetes manifests
 ```
 
 ## Roadmap
 
-1. **MVP: upload to MIDI to PDF.** A single worker decodes, runs an off-the-shelf piano transcriber, quantizes, and exports MusicXML, MIDI and PDF. No separation yet. This proves the end-to-end path.
-2. **Real arrangements.** Add separation, melody and chord extraction, a rule-based arranger with the five levels, the playability check, and the browser player.
-3. **Measure it.** Build the golden set and the sandboxed evaluation harness. Every later change has to beat the numbers recorded here.
-4. **Learned arranger.** Train a transformer with a level token, then fine-tune it with RL in Harbor using the evaluation metrics as the reward. The rule-based arranger stays as the fallback.
-5. **Scale and speed.** Split CPU and GPU queues, add the stage cache, quantize models, autoscale, and add canary rollouts from the registry.
+The five steps below are the roadmap. Each is broken into numbered phases (from the research plan); a phase keeps its number wherever it sits.
+
+1. **MVP: upload to MIDI to PDF.** A single worker decodes, runs an off-the-shelf piano transcriber, quantizes, and exports MusicXML, MIDI and PDF. No separation yet. This proves the end-to-end path. *(Done.)*
+2. **Real arrangements.** Add separation, melody and chord extraction, a rule-based arranger with the five levels, the playability check, and the browser player. *(In progress.)*
+   - Phase 4, **pulling songs apart** (in progress): Demucs separation behind `--separate`; compare against RoFormer models on the report card.
+   - Phase 5, **getting the melody right** (planned, next): vocal pitch tracking (RMVPE or CREPE), note segmentation and grid placement.
+   - Phase 6, **chords and bass** (planned): chord recognition on the harmonic stems, aligned to the beats.
+   - Phase 7, **writing the piano part** (started): `--arrange` is one rule-based level. Next: the five levels, the playability check with repair, a difficulty estimate, and the in-browser player with a synced score.
+3. **Measure it.** Build the golden set and the sandboxed evaluation harness. Every later change has to beat the numbers recorded here. *(Done ahead of step 2, so every step-2 change is measured.)*
+   - Phase 1, **a fair test** (done): `eval.report` scores beat, downbeat, melody, chords, notation and playability on rendered scores, real recordings and sung pop songs against human piano arrangements. Every later change has to beat the recorded numbers (`--compare`).
+   - Phase 2, **finding the weakest step** (done): `eval.ablate` swaps in each stage's truth; see [docs/eval-findings.md](docs/eval-findings.md).
+4. **Learned arranger.** Train a transformer with a level token, then fine-tune it with RL in Harbor using the evaluation metrics as the reward. The rule-based arranger stays as the fallback. *(Planned.)*
+   - Phase 10, **the AI arranger** (planned): a transformer with a level token, fine-tuned with RL in a Harbor environment that uses the evaluation metrics as the reward. Its output still goes through the playability check, the rule-based arranger stays as the fallback, and new versions go out as canary rollouts from a model registry.
+5. **Scale and speed.** Split CPU and GPU queues, add the stage cache, quantize models, autoscale, and add canary rollouts from the registry. *(Started.)*
+   - Phase 3, **quick fixes** (done): meter and pickup from tracked downbeats, an analysis cache across levels, and a separate job worker.
+   - Phase 8, **making it fast** (planned): split CPU and GPU queues with a stage cache between them, models kept loaded, FP16/INT8 inference, chunked audio with an early preview.
+   - Phase 9, **handling lots of users** (planned): Postgres queue, object storage, autoscaling on queue depth (Docker and Kubernetes manifests in `infra/`), per-user limits.

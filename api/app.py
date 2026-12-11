@@ -11,7 +11,7 @@ from fastapi import APIRouter, Cookie, Depends, FastAPI, File, Form, HTTPExcepti
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from api import auth, db, worker
+from api import auth, db
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 CHUNK_BYTES = 1024 * 1024
@@ -22,7 +22,6 @@ MAX_TITLE = 200  # keep in sync with maxLength in web/src
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init()
-    worker.start()
     yield
 
 
@@ -152,7 +151,6 @@ def create_job(
     else:
         title, kind = title or url, "youtube"  # a title still equal to the url gets replaced by the video title
     job = db.create_job(user["id"], title, kind, url, level, job_id)
-    worker.enqueue(job_id)
     return job
 
 
@@ -194,7 +192,6 @@ def retry_job(job_id: str, user: CurrentUser) -> dict:
     if _own_job(job_id, user)["status"] != "failed":
         raise HTTPException(status_code=409, detail="Only failed songs can be tried again.")
     db.update_job(job_id, status="queued", error=None)
-    worker.enqueue(job_id)
     return _own_job(job_id, user)
 
 

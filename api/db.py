@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 5),
     status TEXT NOT NULL CHECK (status IN ('queued', 'arranging', 'ready', 'failed')),
     error TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    heartbeat_at TEXT  -- last sign of life from the worker arranging it
 );
 CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs (user_id, created_at);
 """
@@ -63,7 +64,10 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 def init() -> None:
     with connect() as connection:
+        connection.execute("PRAGMA journal_mode = WAL")  # the API reads while a worker process writes
         connection.executescript(SCHEMA)
+        if "heartbeat_at" not in {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}:
+            connection.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT")  # databases from before the column
 
 
 def job_dir(job_id: str) -> Path:
@@ -135,9 +139,29 @@ def delete_job(job_id: str) -> None:
         connection.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
 
 
-def requeue_unfinished() -> list[str]:
-    """After a restart, jobs that were queued or mid-run go back to queued; returns their ids, oldest first."""
+def next_queued() -> str | None:
     with connect() as connection:
-        connection.execute("UPDATE jobs SET status = 'queued' WHERE status = 'arranging'")
-        rows = connection.execute("SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, rowid").fetchall()
-    return [row["id"] for row in rows]
+        row = connection.execute("SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, rowid LIMIT 1").fetchone()
+    return row and row["id"]
+
+
+def claim(job_id: str) -> bool:
+    """Atomically move a queued job to arranging; False if another worker got it first or it isn't queued."""
+    with connect() as connection:
+        return connection.execute(
+            "UPDATE jobs SET status = 'arranging', error = NULL, heartbeat_at = ? WHERE id = ? AND status = 'queued'",
+            (now(), job_id),
+        ).rowcount == 1
+
+
+def heartbeat(job_id: str) -> None:
+    with connect() as connection:
+        connection.execute("UPDATE jobs SET heartbeat_at = ? WHERE id = ?", (now(), job_id))
+
+
+def requeue_stale(older_than: str) -> None:
+    """Jobs whose worker died mid-run (no heartbeat since older_than) go back to queued. A NULL heartbeat is a job
+    left arranging by the in-process worker from before the column existed."""
+    with connect() as connection:
+        connection.execute("UPDATE jobs SET status = 'queued' WHERE status = 'arranging' "
+                           "AND (heartbeat_at IS NULL OR heartbeat_at < ?)", (older_than,))

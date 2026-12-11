@@ -4,9 +4,12 @@ from pathlib import Path
 import mido
 import numpy as np
 import pytest
-from music21 import tempo
+from music21 import meter, stream, tempo
 
-from ensheet.pipeline import align_beats, arrange_for_piano, drop_double_beats, drop_stem_duplicates, extend_beats_back, merge_retriggers, quantize, write_tempo_map
+from ensheet.arrange import arrange_for_piano
+from ensheet.pipeline import (align_beats, drop_double_beats, extend_beats_back, infer_meter, merge_retriggers, quantize,
+                              write_tempo_map)
+from ensheet.separate import drop_stem_duplicates
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
@@ -172,3 +175,32 @@ def test_arrange_for_piano():
     # without stems the melody is the top of everything and the bass the low notes
     melody, left = arrange_for_piano({"audio": sorted(bass + other + [(0.0, 4.0, 72, 0.7), (4.0, 8.0, 76, 0.7)])}, beats)
     assert [pitch for _, _, pitch, _ in melody] == [72, 76] and min(pitch for _, _, pitch, _ in left) == 36
+
+
+def test_three_four_from_downbeats():
+    downbeats = STEADY_60_BPM[::3]
+    assert infer_meter(downbeats, STEADY_60_BPM) == (3, 0)
+    notes = [(beat, beat + 0.9, 72, 0.7) for beat in range(9)]
+    right_hand = quantize(notes, STEADY_60_BPM, bar_beats=3).parts[0]
+    assert right_hand.recurse().getElementsByClass(meter.TimeSignature).first().ratioString == "3/4"
+    bars = list(right_hand.getElementsByClass(stream.Measure))
+    assert [len(bar.notes) for bar in bars] == [3, 3, 3] and [bar.offset for bar in bars] == [0, 3, 6]
+
+
+def test_pickup_bar_before_first_downbeat(tmp_path):
+    downbeats = STEADY_60_BPM[1::3]  # music starts one beat before the first downbeat
+    assert infer_meter(downbeats, STEADY_60_BPM) == (3, 1)
+    notes = [(beat, beat + 0.9, 72, 0.7) for beat in range(7)]
+    score = quantize(notes, STEADY_60_BPM, bar_beats=3, pickup_beats=1)
+    bars = list(score.parts[0].getElementsByClass(stream.Measure))
+    assert [(bar.number, bar.offset, bar.quarterLength) for bar in bars] == [(0, 0, 1), (1, 1, 3), (2, 4, 3)]
+    assert _onsets(score) == list(range(7))  # notes keep their place, so the MIDI stays in time with the audio
+    left_hand_bars = list(score.parts[1].getElementsByClass(stream.Measure))  # empty hand: rests, same bar lines
+    assert [bar.offset for bar in left_hand_bars[:2]] == [0, 1]
+
+
+def test_meter_from_noisy_or_sparse_downbeats():
+    assert infer_meter(STEADY_60_BPM[[2, 5]], STEADY_60_BPM) == (4, 0)  # too few downbeats
+    noisy = np.array([1.0, 4.0, 7.0, 9.0, 10.0, 13.0, 15.0, 16.0, 19.0])  # 3/4 from beat 1, two stray downbeats
+    assert infer_meter(noisy, STEADY_60_BPM) == (3, 1)
+    assert infer_meter(np.array([]), STEADY_60_BPM) == (4, 0)

@@ -1,0 +1,109 @@
+"""Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left."""
+import numpy as np
+
+from ensheet.separate import STEM_DUPLICATE_SECONDS, drop_stem_duplicates
+
+MELODY_MEDIAN_PITCH = 72  # the melody moves by octaves so its middle sits near C5, clear of the left hand
+MELODY_SPAN = 12  # semitones either side of the melody's middle; notes further out are octave errors, folded back in
+MELODY_LOUDNESS_SHARE = 0.5  # of notes starting together, the melody is the highest at least this x the loudest
+MELODY_NOTES_PER_BEAT = 0.25  # a vocals stem with fewer notes than this per beat is leakage: take the melody from the top of everything
+MIX_BASS_HIGHEST_PITCH = 55  # without a bass stem, bass notes are looked for below G3
+BASS_LOWEST_PITCH = 36  # left-hand bass notes are moved into C2-B2
+BASS_LOUDNESS_SHARE = 0.5  # the bass note is the lowest sounding at least this x the strongest low note in the beat
+CHORD_TONE_SHARE = 0.3  # a pitch class joins the left-hand chord when it sounds at least this x the beat's strongest
+CHORD_TONES = 2  # besides the bass
+QUIET_BEAT_SHARE = 0.1  # a beat with less sound than this x the median beat is a left-hand rest
+ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
+
+
+def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beats: int = 0):
+    """Return (right-hand melody, left-hand accompaniment) note events for a playable piano part.
+
+    Right hand: one melody line, from the vocals stem when there is one with notes in it, else the top of
+    everything heard. Left hand, per beat: the bass note (bass stem, else the low notes) and up to CHORD_TONES
+    pitch classes that sound most in that beat, voiced within a 10th above it; held while the beat's chord
+    repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
+    notes_by_stem (separate leaves them out).
+    """
+    beat_times = np.asarray(beat_times, dtype=float)
+    everything = drop_stem_duplicates(list(notes_by_stem.values()))
+    vocals = notes_by_stem.get("vocals", [])
+    melody = _melody_line(vocals if len(vocals) >= MELODY_NOTES_PER_BEAT * len(beat_times) else everything)
+    bass_notes = notes_by_stem.get("bass") or [n for n in everything if n[2] <= MIX_BASS_HIGHEST_PITCH]
+    return melody, _left_hand(bass_notes, everything, beat_times, bar_beats, pickup_beats)
+
+
+def _melody_line(notes):
+    """One note at a time: of notes starting together, the highest loud one, unless a higher melody note is
+    still sounding (then it is accompaniment under the melody). Each note ends where the next starts."""
+    groups = []
+    for event in sorted(notes):
+        if groups and event[0] - groups[-1][0][0] < STEM_DUPLICATE_SECONDS:
+            groups[-1].append(event)
+        else:
+            groups.append([event])
+    line = []
+    for group in groups:
+        loudest = max(amplitude for _, _, _, amplitude in group)
+        start, end, pitch, _ = max((n for n in group if n[3] >= MELODY_LOUDNESS_SHARE * loudest), key=lambda n: n[2])
+        if line and line[-1][1] > start and line[-1][2] > pitch:
+            continue
+        if line:
+            line[-1] = (line[-1][0], min(line[-1][1], start), line[-1][2], line[-1][3])
+        line.append((start, end, pitch, ARRANGED_AMPLITUDE[True]))
+    if not line:
+        return []
+    middle = float(np.median([pitch for _, _, pitch, _ in line]))
+    shift = 12 * round((MELODY_MEDIAN_PITCH - middle) / 12)
+    return [(start, end, _fold(pitch, middle) + shift, amplitude) for start, end, pitch, amplitude in line]
+
+
+def _fold(pitch: int, middle: float) -> int:
+    """Move pitch by octaves until it is within MELODY_SPAN of middle."""
+    while pitch > middle + MELODY_SPAN:
+        pitch -= 12
+    while pitch < middle - MELODY_SPAN:
+        pitch += 12
+    return pitch
+
+
+def _beat_weights(notes, start: float, end: float) -> dict[int, float]:
+    """pitch -> amplitude x seconds sounding between start and end."""
+    weights = {}
+    for note_start, note_end, pitch, amplitude in notes:
+        overlap = min(note_end, end) - max(note_start, start)
+        if overlap > 0:
+            weights[pitch] = weights.get(pitch, 0.0) + amplitude * overlap
+    return weights
+
+
+def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int, pickup_beats: int):
+    voicings = []
+    for start, end in zip(beat_times[:-1], beat_times[1:]):
+        chroma = np.zeros(12)
+        for pitch, weight in _beat_weights(harmony_notes, start, end).items():
+            chroma[pitch % 12] += weight
+        bass = _beat_weights(bass_notes, start, end)
+        if bass:
+            strongest = max(bass.values())
+            bass_class = min(pitch for pitch, weight in bass.items() if weight >= BASS_LOUDNESS_SHARE * strongest) % 12
+        else:
+            bass_class = int(np.argmax(chroma))
+        voicings.append((chroma, bass_class))
+    loudness = np.array([chroma.sum() for chroma, _ in voicings])
+    quiet = loudness < QUIET_BEAT_SHARE * np.median(loudness) if len(loudness) else loudness
+    events = []
+    for index, ((chroma, bass_class), is_quiet) in enumerate(zip(voicings, quiet)):
+        if is_quiet:
+            continue
+        bass = BASS_LOWEST_PITCH + (bass_class - BASS_LOWEST_PITCH) % 12
+        tones = [int(pitch_class) for pitch_class in np.argsort(-chroma)
+                 if pitch_class != bass_class and chroma[pitch_class] >= CHORD_TONE_SHARE * chroma.max()][:CHORD_TONES]
+        pitches = [bass] + sorted(bass + (pitch_class - bass) % 12 + (12 if (pitch_class - bass) % 12 < 3 else 0) for pitch_class in tones)
+        start, end = beat_times[index], beat_times[index + 1]
+        held = events and (index - pickup_beats) % bar_beats and abs(events[-1][0][1] - start) < 1e-9 and [e[2] for e in events[-1]] == pitches
+        if held:
+            events[-1] = [(s, end, p, a) for s, _, p, a in events[-1]]
+        else:
+            events.append([(start, end, pitch, ARRANGED_AMPLITUDE[False]) for pitch in pitches])
+    return [event for chord_events in events for event in chord_events]
