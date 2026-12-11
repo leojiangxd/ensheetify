@@ -10,7 +10,7 @@ Upload an audio file or paste a YouTube link, pick a difficulty level, and enshe
 
 The output is an *arrangement*, not a raw transcription: the melody is preserved, the harmony is re-voiced for piano, and every bar is checked to be playable by two human hands at the level you chose.
 
-> **Status:** the MVP pipeline (transcribe, track beats and bars, quantize, export) behind a web app and job worker, an evaluation harness with oracle ablations, and Demucs separation plus a single-level melody-and-chords arranger behind `--separate` / `--arrange`. See the [roadmap](#roadmap). The design sections below describe the target architecture; those marked *planned* are not built yet.
+> **Status:** [roadmap](#roadmap) step 1 (MVP) and step 3 (measurement) are done; step 2 (real arrangements) is in progress: Demucs separation and a single-level arranger behind `--separate` / `--arrange`. The design sections below describe the target architecture; those marked *planned* are not built yet.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ cd web && npm install && npm run dev    # http://127.0.0.1:5173, proxies /api to
 
 The API is a lean MVP: FastAPI with SQLite, files on local disk, and separate worker processes that claim queued jobs from the database and run the pipeline below (a job whose worker dies is queued again after 3 minutes). Accounts use cookie sessions. Songs come from uploads or YouTube links (`yt-dlp`), and the level picks the quantize grid (level 1 quarters, 2-3 eighths, 4-5 sixteenths; only level 5 allows triplets and other tuplets).
 
-The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. No separation, levels, or playability check yet.
+The MVP transcribes the whole mix with [basic-pitch](https://github.com/spotify/basic-pitch) (CPU), quantizes against the beats found by [beat_this](https://github.com/CPJKU/beat_this) (PyTorch; downloads its model on first run) so rubato doesn't drift the grid, picks each beat's division (plain up to `--grid 4|8|16|32`, or triplets/sextuplets/quintuplets unless `--no-tuplets`), splits hands at middle C, and engraves the PDF with Verovio. The sheet shows one tempo; the MIDI holds the same notes with a tempo change per beat, so it follows the performance. `--separate` adds Demucs stems and `--arrange` a single-level melody-and-chords arranger; the five levels and the full playability check are still planned (roadmap step 2).
 
 ---
 
@@ -267,13 +267,20 @@ ensheetify/
 
 ## Roadmap
 
-1. **A fair test** (done): `eval.report` scores beat, downbeat, melody, chords, notation and playability on rendered scores, real recordings and sung pop songs against human piano arrangements. Every later change has to beat the recorded numbers (`--compare`).
-2. **Finding the weakest step** (done): `eval.ablate` swaps in each stage's truth; see [docs/eval-findings.md](docs/eval-findings.md).
-3. **Quick fixes** (done): meter and pickup from tracked downbeats, an analysis cache across levels, and a separate job worker.
-4. **Pulling songs apart** (in progress): Demucs separation behind `--separate`; compare against RoFormer models on the report card.
-5. **Getting the melody right** (planned): vocal pitch tracking (RMVPE or CREPE), note segmentation and grid placement.
-6. **Chords and bass** (planned): chord recognition on the harmonic stems, aligned to the beats.
-7. **Writing the piano part** (started): `--arrange` is one rule-based level. Next: the five levels, the playability check with repair, a difficulty estimate, and the in-browser player with a synced score.
-8. **Making it fast** (planned): split CPU and GPU queues with a stage cache between them, models kept loaded, FP16/INT8 inference, chunked audio with an early preview.
-9. **Handling lots of users** (planned): Postgres queue, object storage, autoscaling on queue depth (Docker and Kubernetes manifests in `infra/`), per-user limits.
-10. **The AI arranger** (planned): a transformer with a level token, fine-tuned with RL in a Harbor environment that uses the evaluation metrics as the reward. Its output still goes through the playability check, the rule-based arranger stays as the fallback, and new versions go out as canary rollouts from a model registry.
+The five steps below are the roadmap. Each is broken into numbered phases (from the research plan); a phase keeps its number wherever it sits.
+
+1. **MVP: upload to MIDI to PDF.** A single worker decodes, runs an off-the-shelf piano transcriber, quantizes, and exports MusicXML, MIDI and PDF. No separation yet. This proves the end-to-end path. *(Done.)*
+2. **Real arrangements.** Add separation, melody and chord extraction, a rule-based arranger with the five levels, the playability check, and the browser player. *(In progress.)*
+   - Phase 4, **pulling songs apart** (in progress): Demucs separation behind `--separate`; compare against RoFormer models on the report card.
+   - Phase 5, **getting the melody right** (planned, next): vocal pitch tracking (RMVPE or CREPE), note segmentation and grid placement.
+   - Phase 6, **chords and bass** (planned): chord recognition on the harmonic stems, aligned to the beats.
+   - Phase 7, **writing the piano part** (started): `--arrange` is one rule-based level. Next: the five levels, the playability check with repair, a difficulty estimate, and the in-browser player with a synced score.
+3. **Measure it.** Build the golden set and the sandboxed evaluation harness. Every later change has to beat the numbers recorded here. *(Done ahead of step 2, so every step-2 change is measured.)*
+   - Phase 1, **a fair test** (done): `eval.report` scores beat, downbeat, melody, chords, notation and playability on rendered scores, real recordings and sung pop songs against human piano arrangements. Every later change has to beat the recorded numbers (`--compare`).
+   - Phase 2, **finding the weakest step** (done): `eval.ablate` swaps in each stage's truth; see [docs/eval-findings.md](docs/eval-findings.md).
+4. **Learned arranger.** Train a transformer with a level token, then fine-tune it with RL in Harbor using the evaluation metrics as the reward. The rule-based arranger stays as the fallback. *(Planned.)*
+   - Phase 10, **the AI arranger** (planned): a transformer with a level token, fine-tuned with RL in a Harbor environment that uses the evaluation metrics as the reward. Its output still goes through the playability check, the rule-based arranger stays as the fallback, and new versions go out as canary rollouts from a model registry.
+5. **Scale and speed.** Split CPU and GPU queues, add the stage cache, quantize models, autoscale, and add canary rollouts from the registry. *(Started.)*
+   - Phase 3, **quick fixes** (done): meter and pickup from tracked downbeats, an analysis cache across levels, and a separate job worker.
+   - Phase 8, **making it fast** (planned): split CPU and GPU queues with a stage cache between them, models kept loaded, FP16/INT8 inference, chunked audio with an early preview.
+   - Phase 9, **handling lots of users** (planned): Postgres queue, object storage, autoscaling on queue depth (Docker and Kubernetes manifests in `infra/`), per-user limits.
