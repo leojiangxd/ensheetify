@@ -121,7 +121,7 @@ def test_worker_failure_is_reported_and_retryable(client, monkeypatch):
 
 def test_unexpected_errors_stay_generic():
     assert worker.user_message(ValueError("internal detail")) == "Something went wrong while arranging this song."
-    assert worker.user_message(ValueError("audio longer than 10 minutes")) == "Songs can be at most 10 minutes long."
+    assert worker.user_message(ingest.AudioTooLongError("audio longer than 10 minutes")) == "Songs can be at most 10 minutes long."
 
 
 def test_name_rename_and_delete(client, monkeypatch):
@@ -131,7 +131,7 @@ def test_name_rename_and_delete(client, monkeypatch):
     assert submit(client, {"title": "x" * 201, "url": "https://youtu.be/abc"}).status_code == 400
 
     # a name the user chose survives the worker learning the video title
-    monkeypatch.setattr(worker, "download_youtube", lambda url, out_dir: (out_dir / "source.webm", "Video Title"))
+    monkeypatch.setattr(worker, "download_youtube", lambda url, job_folder: (job_folder / "source.webm", "Video Title"))
     monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, title, cache_dir: None)
     worker.process(job["id"])
     assert client.get(f"/api/jobs/{job['id']}").json()["title"] == "Moonlight Sonata"
