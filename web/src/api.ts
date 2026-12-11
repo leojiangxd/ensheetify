@@ -8,10 +8,10 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; json?: unknown; form?: FormData }
+type RequestOptions = { method?: string; json?: unknown; form?: FormData }
 
 /** Calls the API under /api. Throws ApiError with a user-facing message on any failure. */
-export async function request<T>(path: string, { method, json, form }: Options = {}): Promise<T> {
+export async function request<T>(path: string, { method, json, form }: RequestOptions = {}): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
@@ -35,7 +35,7 @@ export async function request<T>(path: string, { method, json, form }: Options =
   return response.status === 204 ? (undefined as T) : response.json()
 }
 
-const POLL_MS = 3000
+const POLL_INTERVAL_MS = 3000
 
 /**
  * GETs `path`, and keeps re-fetching every few seconds while `keepPolling(data)` is true.
@@ -43,7 +43,7 @@ const POLL_MS = 3000
  */
 export function usePolled<T>(path: string, keepPolling: (data: T) => boolean) {
   const [state, setState] = useState<{ path: string; data?: T; error?: ApiError }>({ path })
-  const [reloads, setReloads] = useState(0)
+  const [reloadCount, setReloadCount] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -53,7 +53,7 @@ export function usePolled<T>(path: string, keepPolling: (data: T) => boolean) {
         const data = await request<T>(path)
         if (cancelled) return
         setState({ path, data })
-        if (keepPolling(data)) timer = window.setTimeout(load, POLL_MS)
+        if (keepPolling(data)) timer = window.setTimeout(load, POLL_INTERVAL_MS)
       } catch (error) {
         if (!cancelled) setState({ path, error: error as ApiError })
       }
@@ -63,9 +63,9 @@ export function usePolled<T>(path: string, keepPolling: (data: T) => boolean) {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [path, reloads, keepPolling])
+  }, [path, reloadCount, keepPolling])
 
   // Ignore results for a previous path while the new one loads.
-  const current = state.path === path ? state : { path }
-  return { data: current.data, error: current.error, reload: () => setReloads((n) => n + 1) }
+  const stateForPath = state.path === path ? state : { path }
+  return { data: stateForPath.data, error: stateForPath.error, reload: () => setReloadCount((count) => count + 1) }
 }

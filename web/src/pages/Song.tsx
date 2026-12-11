@@ -3,9 +3,10 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
 import { Header } from '../components/Header'
 import { LEVELS } from '../content'
-import { MAX_TITLE, STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, retryUpload, type Upload } from '../uploads'
+import { MAX_TITLE_LENGTH, STATUS_LABEL, deleteUpload, displayName, fileUrl, formatDate, isPending, retryUpload, type Upload } from '../uploads'
 
-function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) {
+/** What sits under the title: a status notice while not ready, else the player, downloads and score. */
+function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void }) {
   if (upload.status === 'queued') {
     return <p className="notice">This song is waiting in line. It will start arranging shortly.</p>
   }
@@ -42,7 +43,8 @@ function Body({ upload, onRetried }: { upload: Upload; onRetried: () => void }) 
   )
 }
 
-function Title({ upload, onRenamed }: { upload: Upload; onRenamed: () => void }) {
+function SongTitle({ upload, onRenamed }: { upload: Upload; onRenamed: () => void }) {
+  // The name being typed while renaming; null when not renaming.
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -85,7 +87,7 @@ function Title({ upload, onRenamed }: { upload: Upload; onRenamed: () => void })
       <input
         id="song-title"
         className="text-input"
-        maxLength={MAX_TITLE}
+        maxLength={MAX_TITLE_LENGTH}
         value={draft}
         onChange={(e) => { setDraft(e.target.value); setError('') }}
         onKeyDown={(e) => { if (e.key === 'Escape') setDraft(null) }}
@@ -124,13 +126,13 @@ export function Song() {
           <p className="notice">Loading...</p>
         ) : (
           <>
-            <Title upload={upload} onRenamed={reload} />
+            <SongTitle upload={upload} onRenamed={reload} />
             <dl className="song-meta">
               <div><dt>Level</dt><dd>{upload.level} {LEVELS[upload.level - 1].name}</dd></div>
               <div><dt>Uploaded</dt><dd><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></dd></div>
               <div><dt>Status</dt><dd className={upload.status === 'failed' ? 'status-failed' : undefined}>{STATUS_LABEL[upload.status]}</dd></div>
             </dl>
-            <Body upload={upload} onRetried={reload} />
+            <SongBody upload={upload} onRetried={reload} />
           </>
         )}
       </main>
