@@ -8,15 +8,13 @@ sound is closer to what users upload.
 
     uv run python -m eval.fetch_swd
 """
-import csv
 import json
 import shutil
-import urllib.request
-import zipfile
 
 import numpy as np
 
-from eval.truth import TRUTH
+from eval.fetch import DOWNLOADS, download, extract
+from eval.truth import TRUTH, read_swd_csv
 
 URL = "https://zenodo.org/api/records/10839767/files/Schubert_Winterreise_Dataset_v2-1.zip/content"
 PERFORMANCE = "SC06"
@@ -24,6 +22,7 @@ PRIVATE = TRUTH / "real" / "private"
 
 
 def is_pickup(measure, measures) -> bool:
+    """A pickup (anacrusis) is a short first bar: the few notes before the first full bar's downbeat."""
     return measure is measures[0] and measure.quarterLength < measure.barDuration.quarterLength
 
 
@@ -34,11 +33,12 @@ def measures_to_quarters(measure_positions: np.ndarray, measures) -> np.ndarray:
     quarters = []
     for position in measure_positions:
         measure = by_number.get(int(np.floor(position))) or measures[-1]
-        full = float(measure.barDuration.quarterLength)
+        full_bar_quarters = float(measure.barDuration.quarterLength)
         if is_pickup(measure, measures):
-            quarters.append(float(measure.offset + measure.quarterLength) - (1 - (position - measure.number)) * full)
+            bar_end = float(measure.offset + measure.quarterLength)
+            quarters.append(bar_end - (1 - (position - measure.number)) * full_bar_quarters)
         else:
-            quarters.append(float(measure.offset) + (position - measure.number) * full)
+            quarters.append(float(measure.offset) + (position - measure.number) * full_bar_quarters)
     return np.array(quarters)
 
 
@@ -58,41 +58,34 @@ def beat_quarters(measures) -> list[float]:
 def main() -> None:
     from music21 import converter
 
-    downloads = PRIVATE / "_downloads"
-    zip_path, extracted = downloads / "swd.zip", downloads / "swd"
-    if not zip_path.is_file():
-        downloads.mkdir(parents=True, exist_ok=True)
-        print("downloading SWD (520 MB)...")
-        urllib.request.urlretrieve(URL, zip_path)
-    if not (extracted / "README.txt").is_file():
-        with zipfile.ZipFile(zip_path) as archive:
-            archive.extractall(extracted)
+    dataset = DOWNLOADS / "swd"
+    extract(download(URL, "swd.zip", "520 MB"), dataset, dataset / "README.txt")
 
-    annotation = extracted / "02_Annotations"
-    for score in sorted((extracted / "01_RawData" / "score_musicxml").glob("Schubert_D911-*.xml")):
-        work = score.stem  # Schubert_D911-05
-        song_dir = PRIVATE / f"swd-{PERFORMANCE}-{work.split('-')[1]}"
+    annotations = dataset / "02_Annotations"
+    for score_path in sorted((dataset / "01_RawData" / "score_musicxml").glob("Schubert_D911-*.xml")):
+        piece = score_path.stem  # Schubert_D911-05
+        song_dir = PRIVATE / f"swd-{PERFORMANCE}-{piece.split('-')[1]}"
         song_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(extracted / "01_RawData" / "audio_wav" / f"{work}_{PERFORMANCE}.wav", song_dir / "audio.wav")
-        shutil.copyfile(annotation / "ann_audio_note" / f"{work}_{PERFORMANCE}.csv", song_dir / "notes.csv")
-        shutil.copyfile(annotation / "ann_audio_chord" / f"{work}_{PERFORMANCE}.csv", song_dir / "chords.csv")
+        shutil.copyfile(dataset / "01_RawData" / "audio_wav" / f"{piece}_{PERFORMANCE}.wav", song_dir / "audio.wav")
+        shutil.copyfile(annotations / "ann_audio_note" / f"{piece}_{PERFORMANCE}.csv", song_dir / "notes.csv")
+        shutil.copyfile(annotations / "ann_audio_chord" / f"{piece}_{PERFORMANCE}.csv", song_dir / "chords.csv")
 
-        parsed = converter.parse(str(score))
-        measures = list(parsed.parts[0].getElementsByClass("Measure"))
-        with (annotation / "ann_audio_measure" / f"{work}_{PERFORMANCE}.csv").open(newline="") as file:
-            rows = list(csv.DictReader(file, delimiter=";"))
+        score = converter.parse(str(score_path))
+        measures = list(score.parts[0].getElementsByClass("Measure"))
+        rows = read_swd_csv(annotations / "ann_audio_measure" / f"{piece}_{PERFORMANCE}.csv")
         seconds = np.array([float(row["start"]) for row in rows])
         quarters = measures_to_quarters(np.array([float(row["measure"]) for row in rows]), measures)
-        keep = np.r_[True, (np.diff(quarters) > 0) & (np.diff(seconds) > 0)]
+        # the score-to-audio map must only go forward: drop annotated bars that would step back or stand still
+        increasing = np.r_[True, (np.diff(quarters) > 0) & (np.diff(seconds) > 0)]
         (song_dir / "alignment.json").write_text(json.dumps({
             "source": "SWD measure annotations",
-            "points": np.round(np.stack([quarters[keep], seconds[keep]], axis=1), 4).tolist(),
+            "points": np.round(np.stack([quarters[increasing], seconds[increasing]], axis=1), 4).tolist(),
             "downbeat_quarters": [float(m.offset) for m in measures if not is_pickup(m, measures)],
             "beat_quarters": beat_quarters(measures),
         }))
-        time_signatures = sorted({ts.ratioString for ts in parsed.recurse().getElementsByClass("TimeSignature")})
+        time_signatures = sorted({signature.ratioString for signature in score.recurse().getElementsByClass("TimeSignature")})
         (song_dir / "meta.json").write_text(json.dumps({
-            "source": f"Schubert Winterreise Dataset v2.1, {work}, performance {PERFORMANCE}",
+            "source": f"Schubert Winterreise Dataset v2.1, {piece}, performance {PERFORMANCE}",
             "license": "CC BY 3.0; recording must not be re-distributed in modified form",
             "style": "lied", "has_vocals": True, "time_signatures": time_signatures, "melody_instrument": "voice",
         }, indent=2))

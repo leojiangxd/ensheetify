@@ -2,9 +2,10 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, request } from '../api'
 import { LEVELS } from '../content'
-import { MAX_TITLE, type Upload } from '../uploads'
+import { MAX_TITLE_LENGTH, type Upload } from '../uploads'
 import { GrandStaff } from './GrandStaff'
 
+/** Same rule as is_youtube_url in api/app.py. */
 function isYouTubeUrl(value: string) {
   try {
     const host = new URL(value).hostname.replace(/^(www|m|music)\./, '')
@@ -14,7 +15,7 @@ function isYouTubeUrl(value: string) {
   }
 }
 
-export function SubmitForm({ level, onLevelChange }: { level: number; onLevelChange: (n: number) => void }) {
+export function SubmitForm({ level, onLevelChange }: { level: number; onLevelChange: (level: number) => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
@@ -23,12 +24,12 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   const fileInput = useRef<HTMLInputElement>(null)
-  const ids = useId()
-  const current = LEVELS[level - 1]
+  const idPrefix = useId()
+  const levelInfo = LEVELS[level - 1]
 
-  function pickFile(f: File | undefined) {
-    if (!f) return
-    setFile(f)
+  function pickFile(picked: File | undefined) {
+    if (!picked) return
+    setFile(picked)
     setUrl('')
     setError('')
   }
@@ -40,15 +41,15 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const link = url.trim()
-    if (!file && !link) return setError('Choose an audio file or paste a YouTube link first.')
-    if (!file && !isYouTubeUrl(link)) return setError('That is not a YouTube link. Paste one like https://www.youtube.com/watch?v=...')
+    const youTubeUrl = url.trim()
+    if (!file && !youTubeUrl) return setError('Choose an audio file or paste a YouTube link first.')
+    if (!file && !isYouTubeUrl(youTubeUrl)) return setError('That is not a YouTube link. Paste one like https://www.youtube.com/watch?v=...')
     setError('')
     const form = new FormData()
     form.set('level', String(level))
     if (title.trim()) form.set('title', title.trim())
     if (file) form.set('file', file)
-    else form.set('url', link)
+    else form.set('url', youTubeUrl)
     setBusy(true)
     try {
       const job = await request<Upload>('/jobs', { form })
@@ -69,7 +70,7 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]) }}
       >
-        <input ref={fileInput} id={`${ids}-file`} type="file" accept="audio/*" className="visually-hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+        <input ref={fileInput} id={`${idPrefix}-file`} type="file" accept="audio/*" className="visually-hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
         {file ? (
           <p className="drop-file">
             <span className="drop-name">{file.name}</span>
@@ -77,30 +78,30 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
           </p>
         ) : (
           <p>
-            Drop an audio file here, or <label htmlFor={`${ids}-file`} className="link-button">browse your files</label>
+            Drop an audio file here, or <label htmlFor={`${idPrefix}-file`} className="link-button">browse your files</label>
           </p>
         )}
       </div>
 
-      <label className="field-label" htmlFor={`${ids}-url`}>Or paste a YouTube link</label>
+      <label className="field-label" htmlFor={`${idPrefix}-url`}>Or paste a YouTube link</label>
       <input
-        id={`${ids}-url`}
+        id={`${idPrefix}-url`}
         className="text-input"
         type="url"
         inputMode="url"
         placeholder="https://www.youtube.com/watch?v=..."
         value={url}
         onChange={(e) => { setUrl(e.target.value); if (e.target.value) clearFile(); setError('') }}
-        aria-describedby={error ? `${ids}-error` : undefined}
+        aria-describedby={error ? `${idPrefix}-error` : undefined}
         aria-invalid={!!error}
       />
 
-      <label className="field-label" htmlFor={`${ids}-title`}>Name <span className="optional">(optional)</span></label>
+      <label className="field-label" htmlFor={`${idPrefix}-title`}>Name <span className="optional">(optional)</span></label>
       <input
-        id={`${ids}-title`}
+        id={`${idPrefix}-title`}
         className="text-input"
         type="text"
-        maxLength={MAX_TITLE}
+        maxLength={MAX_TITLE_LENGTH}
         placeholder={file ? file.name.replace(/\.[^.]+$/, '') : 'Uses the file name or video title'}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -109,20 +110,20 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
       <fieldset className="levels">
         <legend className="field-label">Difficulty</legend>
         <div className="level-picker">
-          {LEVELS.map((l) => (
-            <label key={l.n} className="level-option">
-              <input type="radio" name={`${ids}-level`} value={l.n} checked={level === l.n} onChange={() => onLevelChange(l.n)} />
-              <span aria-label={`Level ${l.n}, ${l.name}`}>{l.n}</span>
+          {LEVELS.map((option) => (
+            <label key={option.number} className="level-option">
+              <input type="radio" name={`${idPrefix}-level`} value={option.number} checked={level === option.number} onChange={() => onLevelChange(option.number)} />
+              <span aria-label={`Level ${option.number}, ${option.name}`}>{option.number}</span>
             </label>
           ))}
         </div>
         <p className="level-summary" aria-live="polite">
-          <strong>{current.name}.</strong> Right hand: {current.rightHand.toLowerCase()}. Left hand: {current.leftHand.toLowerCase()}.
+          <strong>{levelInfo.name}.</strong> Right hand: {levelInfo.rightHand.toLowerCase()}. Left hand: {levelInfo.leftHand.toLowerCase()}.
         </p>
         <GrandStaff level={level} />
       </fieldset>
 
-      {error && <p className="error" id={`${ids}-error`} role="alert">{error}</p>}
+      {error && <p className="error" id={`${idPrefix}-error`} role="alert">{error}</p>}
       <button type="submit" className="primary" disabled={busy}>{busy ? 'Uploading...' : 'Arrange this song'}</button>
     </form>
   )

@@ -4,7 +4,8 @@
                                  [--separate htdemucs|htdemucs_6s] [--arrange]
 
 --songs keeps songs whose name contains any of the given strings (e.g. --songs swd-SC06-05 piano/).
---separate and --arrange score that version of the pipeline (see ensheet.pipeline.run).
+--separate and --arrange score that version of the pipeline (see ensheet.pipeline.run): --separate splits the mix
+into stems (vocals, bass, drums, other) with a Demucs model first, --arrange writes a playable melody-and-chords part.
 Each song's audio is kept in tests/out/eval/<song>/ and the pipeline output in tests/out/eval/<song>/<variant>/.
 """
 import argparse
@@ -19,7 +20,7 @@ from ensheet.separate import SEPARATION_MODELS
 from eval import metrics
 from eval.truth import OUT, Truth, all_truths
 
-COLUMNS = {  # metric -> column header
+COLUMNS = {  # metric -> column header; metrics.score returns more (precision, recall, note counts) for the JSON
     "onset_f1": "onset F1", "melody_f1": "melody F1", "beat_f": "beat F", "downbeat_f": "downbeat F", "chord_acc": "chords",
     "notation": "notation", "playable_pct": "playable",
 }
@@ -27,26 +28,27 @@ CHANGE_THRESHOLD = 0.01  # a song counts as better or worse on a metric when it 
 
 
 def variant_name(separation: str | None, arrange: bool) -> str:
+    """The pipeline version's name, e.g. "plain" or "htdemucs+arranged": its output folder and the report's "variant"."""
     return "+".join([*([separation] if separation else []), *(["arranged"] if arrange else [])]) or "plain"
+
+
+def rounded_scores(truth: Truth, midi_path: Path) -> dict:
+    """metrics.score with floats rounded to 4 places, so reports diff cleanly."""
+    return {key: round(float(value), 4) if isinstance(value, float | np.floating) else value
+            for key, value in metrics.score(truth, midi_path).items()}
 
 
 def evaluate(truth: Truth, separation: str | None = None, arrange: bool = False) -> dict | str:
     """The song's metrics, or the error that stopped it: one broken song must not lose a long run's results."""
     try:
-        return _evaluate(truth, separation, arrange)
+        from ensheet.pipeline import run
+
+        out_dir = OUT / "eval" / truth.name.replace("/", "_") / variant_name(separation, arrange)
+        outputs = run(truth.audio, out_dir, separation=separation, arrange=arrange)
+        midi_path = next(path for path in outputs if path.suffix == ".mid")
+        return {**rounded_scores(truth, midi_path), "category": truth.category}
     except Exception as error:  # noqa: BLE001
         return f"{type(error).__name__}: {error}"
-
-
-def _evaluate(truth: Truth, separation: str | None, arrange: bool) -> dict:
-    from ensheet.pipeline import run
-
-    out_dir = OUT / "eval" / truth.name.replace("/", "_") / variant_name(separation, arrange)
-    outputs = run(truth.audio, out_dir, separation=separation, arrange=arrange)
-    midi_path = next(path for path in outputs if path.suffix == ".mid")
-    scores = {key: round(float(value), 4) if isinstance(value, float | np.floating) else value
-              for key, value in metrics.score(truth, midi_path).items()}
-    return {**scores, "category": truth.category}
 
 
 def aggregate(songs: dict[str, dict]) -> dict[str, dict]:
@@ -54,13 +56,16 @@ def aggregate(songs: dict[str, dict]) -> dict[str, dict]:
     groups: dict[str, list[dict]] = {"all": list(songs.values())}
     for result in songs.values():
         groups.setdefault(result["category"], []).append(result)
-    return {group: {column: _mean([r[column] for r in results]) for column in COLUMNS} | {"songs": len(results)}
+    return {group: {column: _mean_of_scored([result[column] for result in results]) for column in COLUMNS}
+            | {"songs": len(results)}
             for group, results in groups.items()}
 
 
 def print_table(title: str, rows: dict[str, dict], baseline: dict[str, dict] | None = None) -> None:
+    """One line per row, one column per metric; with a baseline each value is followed by its change."""
     width = max([len(title), *map(len, rows)])
-    print(f"\n{title:<{width}}  " + "  ".join(f"{header:>{len(header) + (7 if baseline else 0)}}" for header in COLUMNS.values()))
+    delta_width = 7 if baseline else 0  # " +0.123"
+    print(f"\n{title:<{width}}  " + "  ".join(f"{header:>{len(header) + delta_width}}" for header in COLUMNS.values()))
     for name, row in rows.items():
         cells = []
         for column, header in COLUMNS.items():
@@ -69,7 +74,7 @@ def print_table(title: str, rows: dict[str, dict], baseline: dict[str, dict] | N
             if baseline is not None:
                 before = (baseline.get(name) or {}).get(column)
                 text += f" {value - before:+.3f}" if value is not None and before is not None else "       "
-            cells.append(f"{text:>{len(header) + (7 if baseline else 0)}}")
+            cells.append(f"{text:>{len(header) + delta_width}}")
         print(f"{name:<{width}}  " + "  ".join(cells))
 
 
@@ -145,7 +150,7 @@ def main() -> None:
     print(f"\nwrote {args.out}")
 
 
-def _mean(values: list) -> float | None:
+def _mean_of_scored(values: list) -> float | None:
     present = [value for value in values if value is not None]
     return round(float(np.mean(present)), 4) if present else None
 

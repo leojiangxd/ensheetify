@@ -1,4 +1,9 @@
-"""Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left."""
+"""Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left.
+
+Notes come per stem, one instrument group that Demucs separated from the mix (vocals, bass, other), or as one
+"audio" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
+C# 1, ... B 11), i.e. the MIDI pitch % 12.
+"""
 import numpy as np
 
 from ensheet.separate import STEM_DUPLICATE_SECONDS, drop_stem_duplicates
@@ -21,16 +26,16 @@ def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beat
 
     Right hand: one melody line, from the vocals stem when there is one with notes in it, else the top of
     everything heard. Left hand, per beat: the bass note (bass stem, else the low notes) and up to CHORD_TONES
-    pitch classes that sound most in that beat, voiced within a 10th above it; held while the beat's chord
-    repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
+    pitch classes (note names regardless of octave) that sound most in that beat, placed within a 10th above it;
+    held while the beat's chord repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
     notes_by_stem (separate leaves them out).
     """
     beat_times = np.asarray(beat_times, dtype=float)
-    everything = drop_stem_duplicates(list(notes_by_stem.values()))
+    all_notes = drop_stem_duplicates(list(notes_by_stem.values()))
     vocals = notes_by_stem.get("vocals", [])
-    melody = _melody_line(vocals if len(vocals) >= MELODY_NOTES_PER_BEAT * len(beat_times) else everything)
-    bass_notes = notes_by_stem.get("bass") or [n for n in everything if n[2] <= MIX_BASS_HIGHEST_PITCH]
-    return melody, _left_hand(bass_notes, everything, beat_times, bar_beats, pickup_beats)
+    melody = _melody_line(vocals if len(vocals) >= MELODY_NOTES_PER_BEAT * len(beat_times) else all_notes)
+    bass_notes = notes_by_stem.get("bass") or [n for n in all_notes if n[2] <= MIX_BASS_HIGHEST_PITCH]
+    return melody, _left_hand(bass_notes, all_notes, beat_times, bar_beats, pickup_beats)
 
 
 def _melody_line(notes):
@@ -55,10 +60,10 @@ def _melody_line(notes):
         return []
     middle = float(np.median([pitch for _, _, pitch, _ in line]))
     shift = 12 * round((MELODY_MEDIAN_PITCH - middle) / 12)
-    return [(start, end, _fold(pitch, middle) + shift, amplitude) for start, end, pitch, amplitude in line]
+    return [(start, end, _fold_octaves(pitch, middle) + shift, amplitude) for start, end, pitch, amplitude in line]
 
 
-def _fold(pitch: int, middle: float) -> int:
+def _fold_octaves(pitch: int, middle: float) -> int:
     """Move pitch by octaves until it is within MELODY_SPAN of middle."""
     while pitch > middle + MELODY_SPAN:
         pitch -= 12
@@ -80,7 +85,7 @@ def _beat_weights(notes, start: float, end: float) -> dict[int, float]:
 def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int, pickup_beats: int):
     voicings = []
     for start, end in zip(beat_times[:-1], beat_times[1:]):
-        chroma = np.zeros(12)
+        chroma = np.zeros(12)  # how much each pitch class sounds in this beat: the beat's harmony, octaves folded
         for pitch, weight in _beat_weights(harmony_notes, start, end).items():
             chroma[pitch % 12] += weight
         bass = _beat_weights(bass_notes, start, end)
@@ -99,11 +104,14 @@ def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int
         bass = BASS_LOWEST_PITCH + (bass_class - BASS_LOWEST_PITCH) % 12
         tones = [int(pitch_class) for pitch_class in np.argsort(-chroma)
                  if pitch_class != bass_class and chroma[pitch_class] >= CHORD_TONE_SHARE * chroma.max()][:CHORD_TONES]
+        # each tone goes just above the bass, or an octave higher when that is only 1-2 semitones up, where a low
+        # second sounds muddy; the chord stays within a 10th
         pitches = [bass] + sorted(bass + (pitch_class - bass) % 12 + (12 if (pitch_class - bass) % 12 < 3 else 0) for pitch_class in tones)
         start, end = beat_times[index], beat_times[index + 1]
+        # the previous chord is held over this beat when it repeats, unless this beat starts a bar
         held = events and (index - pickup_beats) % bar_beats and abs(events[-1][0][1] - start) < 1e-9 and [e[2] for e in events[-1]] == pitches
         if held:
-            events[-1] = [(s, end, p, a) for s, _, p, a in events[-1]]
+            events[-1] = [(held_start, end, pitch, amplitude) for held_start, _, pitch, amplitude in events[-1]]
         else:
             events.append([(start, end, pitch, ARRANGED_AMPLITUDE[False]) for pitch in pitches])
     return [event for chord_events in events for event in chord_events]

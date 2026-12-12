@@ -6,10 +6,10 @@ import pytest
 import pretty_midi
 from music21 import meter, note, stream
 
-from ensheet.pipeline import quantize, write_tempo_map
+from ensheet.render import quantize, write_tempo_map
 from eval.fetch_swd import measures_to_quarters
 from eval.align import HOP, SAMPLE_RATE, SMOOTH_SECONDS, quality, warp_pairs
-from eval.metrics import Output, chords_from_notes, playable_pct, score
+from eval.metrics import PipelineOutput, chords_from_notes, playable_pct, score
 from eval.report import song_changes
 from eval.rubato import TEMPO_SWING, tempo_warp
 from eval.truth import load_arrangement, load_midi, skyline
@@ -36,7 +36,7 @@ def test_output_beats_when_grid_starts_before_zero(tmp_path):
     score = quantize(notes, beat_times)
     midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
     write_tempo_map(midi_path, beat_times, float(score.highestTime))
-    beats = Output(midi_path).beats
+    beats = PipelineOutput(midi_path).beats
     assert np.allclose(beats[:4], beat_times[1:5], atol=0.005)
 
 
@@ -70,7 +70,7 @@ def test_output_downbeats_skip_pickup_and_follow_the_audio(tmp_path):
     score.write("musicxml", fp=tmp_path / "t.musicxml")
     midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
     write_tempo_map(midi_path, beat_times, float(score.highestTime))
-    assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)  # bars at beats 1, 4, 7, 10
+    assert np.allclose(PipelineOutput(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)  # bars at beats 1, 4, 7, 10
 
 
 @pytest.mark.parametrize("first_beat", [-0.3, -0.7, -0.98])
@@ -82,7 +82,7 @@ def test_output_downbeats_survive_a_first_note_clipped_at_zero(tmp_path, first_b
     score.write("musicxml", fp=tmp_path / "t.musicxml")
     midi_path = Path(score.write("midi", fp=tmp_path / "t.mid"))
     write_tempo_map(midi_path, beat_times, float(score.highestTime))
-    assert np.allclose(Output(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)
+    assert np.allclose(PipelineOutput(midi_path).downbeats, beat_times[1:-1:3], atol=0.005)
 
 
 def test_midi_truth_without_melody_or_beats_leaves_them_out(tmp_path):
@@ -107,7 +107,7 @@ def test_playable_counts_bars_with_a_chord_no_hand_can_play(tmp_path):
     left.notes = [pretty_midi.Note(80, pitch, 2.0, 3.0) for pitch in (36, 43)] + [pretty_midi.Note(80, 40, 4.0, 5.0)]
     midi.instruments = [right, left]
     midi.write(str(tmp_path / "t.mid"))
-    assert playable_pct(Output(tmp_path / "t.mid")) == pytest.approx(2 / 3)
+    assert playable_pct(PipelineOutput(tmp_path / "t.mid")) == pytest.approx(2 / 3)
 
 
 def test_song_changes_counts_songs_not_means():

@@ -22,15 +22,16 @@ import pretty_midi
 import pytest
 
 from ensheet.pipeline import run
-from eval.metrics import Output, playable_pct
-from eval.truth import OUT, PIANO_SOUNDFONT, render
+from eval.align import frame_cosines
+from eval.metrics import PipelineOutput, playable_pct
+from eval.truth import OUT, PIANO_SOUNDFONT, synthesize
 
 RECORDINGS = sorted(
     path for path in (Path(__file__).parent / "data" / "audio").glob("*")
     if path.suffix.lower() in {".mp3", ".wav", ".flac", ".m4a", ".ogg"}
 )
 VARIANTS = os.environ.get("ENSHEET_ARRANGEMENTS", "none,arranged,arranged+htdemucs").split(",")
-HOP = 512
+HOP = 512  # samples between chroma frames
 SAMPLE_RATE = 22050
 
 
@@ -52,9 +53,9 @@ def _similarity(original: np.ndarray, ours: np.ndarray) -> float:
     """Mean correlation of the beats where both sound (above a tenth of their median energy)."""
     original_energy, our_energy = original.sum(0), ours.sum(0)
     sounding = (original_energy > 0.1 * np.median(original_energy)) & (our_energy > 0.1 * np.median(our_energy))
-    a = original[:, sounding] - original[:, sounding].mean(0)
-    b = ours[:, sounding] - ours[:, sounding].mean(0)
-    return float(np.mean(np.sum(a * b, 0) / (np.linalg.norm(a, axis=0) * np.linalg.norm(b, axis=0) + 1e-12)))
+    original_centred = original[:, sounding] - original[:, sounding].mean(0)
+    ours_centred = ours[:, sounding] - ours[:, sounding].mean(0)
+    return float(np.mean(frame_cosines(original_centred, ours_centred)))  # cosine of centred vectors is correlation
 
 
 @pytest.mark.skipif(not RECORDINGS, reason="no recordings in tests/data/audio")
@@ -70,12 +71,12 @@ def test_arrangement(recording, variant):
     outputs = run(recording, out_dir, separation=separation or None, arrange=arrange == "arranged")
     midi_path = next(path for path in outputs if path.suffix == ".mid")
     rendered_path = out_dir / f"{recording.stem}.piano.wav"
-    render(midi_path, rendered_path, PIANO_SOUNDFONT)
+    synthesize(midi_path, rendered_path, PIANO_SOUNDFONT)
 
     midi = pretty_midi.PrettyMIDI(str(midi_path))
     original, ours = _beat_chromas(recording, rendered_path, midi.get_beats())  # our MIDI's beats are our beat grid
     similarity, wrong_key = _similarity(original, ours), _similarity(original, np.roll(ours, 6, axis=0))
-    playable = playable_pct(Output(midi_path))
+    playable = playable_pct(PipelineOutput(midi_path))
     print(f"\n{recording.stem} [{variant}]: sounds like {similarity:.2f} (wrong-key control {wrong_key:.2f})  "
           f"playable {playable:.2f}  notes per second {sum(len(hand.notes) for hand in midi.instruments) / midi.get_end_time():.1f}")
     assert similarity > wrong_key

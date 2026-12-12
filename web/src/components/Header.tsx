@@ -7,7 +7,7 @@ export function Header() {
   const { user, logout } = useSession()
   const onAuthPage = pathname === '/login' || pathname === '/register'
 
-  async function logOut() {
+  async function handleLogOut() {
     try {
       await logout()
       navigate('/')
@@ -29,7 +29,7 @@ export function Header() {
       <div className="header-end">
         <NavLink to="/songs" className="header-link">My songs</NavLink>
         {user ? (
-          <button type="button" className="secondary" onClick={logOut}>Log out</button>
+          <button type="button" className="secondary" onClick={handleLogOut}>Log out</button>
         ) : (
           user === null && !onAuthPage && <Link to="/login" className="secondary">Log in</Link>
         )}
