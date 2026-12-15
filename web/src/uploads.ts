@@ -14,30 +14,41 @@ export type Upload = {
 
 export const STATUS_LABEL = { queued: 'Queued', arranging: 'Arranging', ready: 'Ready', failed: 'Failed' }
 
-export const isPending = (u: Upload) => u.status === 'queued' || u.status === 'arranging'
+export const isPending = (upload: Upload) => upload.status === 'queued' || upload.status === 'arranging'
 
-export const fileUrl = (u: Upload, kind: 'midi' | 'pdf' | 'musicxml') => `/api/jobs/${u.id}/files/${kind}`
+export const fileUrl = (upload: Upload, kind: 'midi' | 'pdf' | 'musicxml') => `/api/jobs/${upload.id}/files/${kind}`
 
 export const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 
-export function youTubeId(url: string) {
-  const u = new URL(url)
-  return u.searchParams.get('v') ?? u.pathname.slice(1)
+function youTubeVideoId(url: string) {
+  const parsed = new URL(url)
+  return parsed.searchParams.get('v') ?? parsed.pathname.slice(1)
 }
 
-/** Same as MAX_TITLE in api/app.py. */
-export const MAX_TITLE = 200
+/** Same as MAX_TITLE_LENGTH in api/app.py. */
+export const MAX_TITLE_LENGTH = 200
 
 /** A YouTube job still showing its raw URL (before the video title is known) gets a short form. */
-export function displayName(u: Upload) {
-  return u.source_url && u.title === u.source_url ? `youtu.be/${youTubeId(u.source_url)}` : u.title
+export function displayName(upload: Upload) {
+  return upload.source_url && upload.title === upload.source_url ? `youtu.be/${youTubeVideoId(upload.source_url)}` : upload.title
 }
 
 /** Asks for confirmation, then deletes. Returns whether it was deleted; shows failures in an alert. */
-export async function deleteUpload(u: Upload) {
-  if (!confirm(`Delete "${displayName(u)}"? Its sheet music and files are removed for good.`)) return false
+export async function deleteUpload(upload: Upload) {
+  if (!confirm(`Delete "${displayName(upload)}"? Its sheet music and files are removed for good.`)) return false
   try {
-    await request(`/jobs/${u.id}`, { method: 'DELETE' })
+    await request(`/jobs/${upload.id}`, { method: 'DELETE' })
+    return true
+  } catch (error) {
+    alert((error as Error).message)
+    return false
+  }
+}
+
+/** Re-queues a failed upload. Returns whether it worked; shows failures in an alert. */
+export async function retryUpload(upload: Upload) {
+  try {
+    await request(`/jobs/${upload.id}/retry`, { method: 'POST' })
     return true
   } catch (error) {
     alert((error as Error).message)

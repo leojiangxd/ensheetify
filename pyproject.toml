@@ -21,6 +21,8 @@ dependencies = [
     # resampy (via basic-pitch) imports pkg_resources without declaring it; setuptools 81 removed it
     "setuptools<81",
     "beat-this>=1.1.0",
+    "demucs>=4.0.1",
+    "torchcrepe>=0.0.24",
 ]
 
 [project.scripts]
@@ -28,7 +30,7 @@ ensheet = "ensheet.cli:main"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    "httpx2>=2.18.1",
     "mir-eval>=0.8.2",
     "pretty-midi>=0.2.11.post0",
     "pytest",
@@ -44,3 +46,6 @@ packages = ["ensheet", "api"]
 [tool.uv]
 # basic-pitch pulls tensorflow on Windows; 0.31.0 is the last tf-io-gcs release with Windows wheels
 constraint-dependencies = ["tensorflow-io-gcs-filesystem<=0.31.0; sys_platform == 'win32'"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]  # eval/ is a top-level folder, not an installed package
