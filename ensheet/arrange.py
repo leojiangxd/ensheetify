@@ -1,7 +1,7 @@
 """Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left.
 
 Notes come per stem, one instrument group that Demucs separated from the mix (vocals, bass, other), or as one
-"audio" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
+"mix" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
 C# 1, ... B 11), i.e. the MIDI pitch % 12.
 """
 import numpy as np
@@ -21,19 +21,19 @@ QUIET_BEAT_SHARE = 0.1  # a beat with less sound than this x the median beat is 
 ARRANGED_AMPLITUDE = {True: 0.8, False: 0.55}  # melody over accompaniment
 
 
-def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beats: int = 0):
+def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beats: int = 0, melody_notes=None):
     """Return (right-hand melody, left-hand accompaniment) note events for a playable piano part.
 
-    Right hand: one melody line, from the vocals stem when there is one with notes in it, else the top of
-    everything heard. Left hand, per beat: the bass note (bass stem, else the low notes) and up to CHORD_TONES
-    pitch classes (note names regardless of octave) that sound most in that beat, placed within a 10th above it;
-    held while the beat's chord repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
-    notes_by_stem (separate leaves them out).
+    Right hand: one melody line, from melody_notes (the vocals' pitch track) or else the vocals stem's notes when
+    there are enough of them, else the top of everything heard. Left hand, per beat: the bass note (bass stem, else
+    the low notes) and up to CHORD_TONES pitch classes (note names regardless of octave) that sound most in that
+    beat, placed within a 10th above it; held while the beat's chord repeats, struck again each bar (bar_beats long,
+    the first full one pickup_beats in). Drums are not in notes_by_stem (separate leaves them out).
     """
     beat_times = np.asarray(beat_times, dtype=float)
     all_notes = drop_stem_duplicates(list(notes_by_stem.values()))
-    vocals = notes_by_stem.get("vocals", [])
-    melody = _melody_line(vocals if len(vocals) >= MELODY_NOTES_PER_BEAT * len(beat_times) else all_notes)
+    sung = melody_notes if melody_notes is not None else notes_by_stem.get("vocals", [])
+    melody = _melody_line(sung if len(sung) >= MELODY_NOTES_PER_BEAT * len(beat_times) else all_notes)
     bass_notes = notes_by_stem.get("bass") or [n for n in all_notes if n[2] <= MIX_BASS_HIGHEST_PITCH]
     return melody, _left_hand(bass_notes, all_notes, beat_times, bar_beats, pickup_beats)
 

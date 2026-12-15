@@ -52,7 +52,8 @@ def render(analysis: Analysis, out_dir: Path, output_name: str, grid_subdivision
     bar_beats, pickup_beats = infer_meter(analysis.downbeats, beat_times)
     right_hand = None
     if arrange:
-        melody, accompaniment = arrange_for_piano(analysis.stems or {"mix": notes}, beat_times, bar_beats, pickup_beats)
+        melody, accompaniment = arrange_for_piano(analysis.stems or {"mix": notes}, beat_times, bar_beats, pickup_beats,
+                                                 analysis.melody)
         notes, right_hand = melody + accompaniment, [True] * len(melody) + [False] * len(accompaniment)
     score = quantize(notes, beat_times, grid_subdivision, tuplets, bar_beats, pickup_beats, right_hand)
     apply_key(score)

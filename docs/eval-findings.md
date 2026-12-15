@@ -59,6 +59,7 @@ was scored with `eval.report --songs sung/`; the counts are songs better/worse b
 |---|---|---|---|---|---|
 | plain pipeline | 0.185 | 0.740 | 0.484 | 0.466 | 0.369 |
 | `--separate htdemucs --arrange` | 0.228 (16/5) | 0.736 (4/4) | 0.483 (4/3) | 0.456 (9/14) | 0.985 (25/0) |
+| same, melody pitch from torchcrepe (Phase 5) | 0.254 (12/0) | 0.736 (0/0) | 0.484 (0/0) | 0.456 (1/1) | 0.999 (11/1) |
 
 - Melody is the weakest score on the songs users care about. Taking it from the vocals stem helps (+0.04), but
   0.23 is still far from usable: Phase 5's vocal pitch tracking is the next lever, as on the Lieder.
@@ -67,6 +68,29 @@ was scored with `eval.report --songs sung/`; the counts are songs better/worse b
   lined bars up by the first note, which `write_tempo_map` clamps to 0 s when beat 0 is before 0 s.
 - Demucs now separates without its random time shift (`shifts=0`), so the separated variants score the same on
   every run; before, they moved by up to a few hundredths per song between runs.
+
+## Phase 5: melody from the vocals stem (2026-12-15)
+
+All with `--separate htdemucs --arrange`, against the same pipeline taking the melody from basic-pitch's vocals notes
+(`eval.report --songs sung/ real/`, 49 songs; counts are songs better/worse by more than 0.01).
+
+| melody source | sung melody F1 | Lieder melody F1 | cost per 200 s song (CPU) |
+|---|---|---|---|
+| basic-pitch's vocals notes (before) | 0.228 | 0.133 | - |
+| pyin pitch track, cut into notes | 0.191 (4/18) | 0.137 (10/7) | 21 s |
+| torchcrepe `tiny` pitch track, cut into notes (6 sung songs) | 0.231 vs 0.269 | - | 16 s |
+| basic-pitch's vocals notes, pitch from torchcrepe (kept) | **0.254 (12/0)** | **0.177 (22/0)** | 16 s |
+
+- Cutting a pitch track into notes ourselves loses: the pitches are mostly right, but note starts scatter by 110-160
+  ms (median within 20 ms), and the score counts a note only within 50 ms. Tuning the cut (48 settings) and snapping
+  starts to onsets in the audio did not help. basic-pitch has a model output for note starts, so it keeps the timing.
+- The tracker also drops vocals-stem notes where it hears no voice (accompaniment that leaked into the stem).
+- Chords, beats and downbeats are unchanged; Lieder chords rise 0.382 to 0.395 and every bar is playable. Notation on
+  the Lieder is unchanged on average (2 songs better, 4 worse).
+- A song's time on CPU (pop909-001, 200 s): Demucs 64 s (60%), pyin 21 s (torchcrepe `tiny` now: 16 s), basic-pitch on 3 stems 12 s, render 5 s,
+  beats 4 s. Separation is what a GPU has to speed up.
+- Melody is still the weakest score (0.25 sung). Next levers: the separation model (4.3) and fitting the quantizer
+  to sung melodies (5.5).
 
 ## Caveats
 
