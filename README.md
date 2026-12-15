@@ -273,7 +273,7 @@ The five steps below are the roadmap. Each is broken into numbered phases (from 
 1. **MVP: upload to MIDI to PDF.** A single worker decodes, runs an off-the-shelf piano transcriber, quantizes, and exports MusicXML, MIDI and PDF. No separation yet. This proves the end-to-end path. *(Done.)*
 2. **Real arrangements.** Add separation, melody and chord extraction, a rule-based arranger with the five levels, the playability check, and the browser player. *(In progress.)*
    - Phase 4, **pulling songs apart** (in progress): Demucs separation behind `--separate`; compare against RoFormer models on the report card.
-   - Phase 5, **getting the melody right** (planned, next): vocal pitch tracking (RMVPE or CREPE), note segmentation and grid placement.
+   - Phase 5, **getting the melody right** (in progress): with `--separate`, a vocal pitch tracker (torchcrepe) corrects the pitch of the notes transcribed from the vocals stem, which become the melody. Next: fitting the quantizer to sung melodies.
    - Phase 6, **chords and bass** (planned): chord recognition on the harmonic stems, aligned to the beats.
    - Phase 7, **writing the piano part** (started): `--arrange` is one rule-based level. Next: the five levels, the playability check with repair, a difficulty estimate, and the in-browser player with a synced score.
 3. **Measure it.** Build the golden set and the sandboxed evaluation harness. Every later change has to beat the numbers recorded here. *(Done ahead of step 2, so every step-2 change is measured.)*

@@ -29,7 +29,7 @@ Product goal: **any audio** (pop, rock, vocal + guitar, orchestral, solo piano) 
 
 ## 1. Current state (as of this plan, branch `main`)
 
-> **Status 2026-12-12 (integration branch `source-separation`; Phase 5 work on `phase-5-melody`):** Phases 1-3 are done. Phase 4 has started: Demucs separation is in `ensheet/separate.py` behind `--separate`. Phase 5 has started: a pyin pitch tracker on the vocals stem feeds the arranger's melody (5.1-5.2, being measured). Phase 7 has started: one rule-based level is in `ensheet/arrange.py` behind `--arrange`, and `playable_pct` exists. `eval/align.py` aligns arrangements to recordings, and 25 sung POP909 songs are in the truth set. The table below describes `main` when this plan was written.
+> **Status 2026-12-15 (integration branch `source-separation`; Phase 5 work on `phase-5-melody`):** Phases 1-3 are done. Phase 4 has started: Demucs separation is in `ensheet/separate.py` behind `--separate`. Phase 5 has started: 5.1-5.2 are done (torchcrepe corrects the pitch of basic-pitch's vocals notes, which become the arranger's melody). Phase 7 has started: one rule-based level is in `ensheet/arrange.py` behind `--arrange`, and `playable_pct` exists. `eval/align.py` aligns arrangements to recordings, and 25 sung POP909 songs are in the truth set. The table below describes `main` when this plan was written.
 
 ### Roadmap mapping
 
@@ -43,7 +43,7 @@ The README's original 5-step roadmap is the backbone; each phase below sits unde
 | 4 Learned arranger | 10 | planned |
 | 5 Scale and speed | 3 quick wins (stage cache, worker), 8 GPU pipeline, 9 scale | started |
 
-Next, in order: Phase 5.1-5.2 (melody is the weakest score, see `docs/eval-findings.md`), 4.3, 6, 7. Then Phase 10 before Phases 8-9.
+Next, in order: 4.3 (separation models; melody is still the weakest score, see `docs/eval-findings.md`), 5.4-5.5, 6, 7. Then Phase 10 before Phases 8-9.
 
 Function names, not line numbers: line numbers go stale with every edit.
 
@@ -209,13 +209,9 @@ There is no source separation, no melody, chord or bass extraction, no levels be
 
 ### Tasks
 
-- [ ] **5.1 Pitch tracking** on the vocal stem. Candidates: RMVPE, CREPE/torchcrepe; `librosa.pyin` as the zero-dependency baseline. The output is an f0 contour plus voicing confidence.
-  - *In progress (`track_vocal_pitch`, pyin). Cost: 42.7 s for a 120 s vocals stem on CPU (under load), ~85 s for a 4-minute song vs. the README's ~8 s for all of Analyze; a GPU tracker is the speed path if pyin's accuracy holds.*
-- [ ] **5.2 Note segmentation.** Turn the contour into notes:
-  - split on unvoiced gaps and on stable pitch changes
-  - median-filter vibrato and use the stable portion for pitch
-  - absorb slides into the target note
-  - set a minimum note duration as a named constant with its rationale
+- [x] **5.1 Pitch tracking** on the vocal stem. Candidates: RMVPE, CREPE/torchcrepe; `librosa.pyin` as the zero-dependency baseline. The output is an f0 contour plus voicing confidence.
+  - *Done: `track_vocal_pitch`, torchcrepe `tiny` (16 s for a 200 s stem on CPU; `full` took 298 s). pyin was worse than basic-pitch as the melody (sung 0.19 vs 0.23) and costs 21 s per song. RMVPE has no pip package; try it only if the melody needs more.*
+- [x] **5.2 Note segmentation.** *Replaced:* cutting the pitch track into notes (gaps, held pitch changes, vibrato median, slide absorption) scattered note starts by 110-160 ms and lost to basic-pitch with either tracker (6 sung songs: 0.23 vs 0.27). Instead `correct_sung_pitches` keeps basic-pitch's vocals notes for timing, takes each note's pitch from the tracker and drops notes the tracker hears no voice in. Result: sung 0.228 to 0.254, Lieder 0.133 to 0.177, 34 songs better and none worse (`docs/eval-findings.md`).
 - [ ] **5.3 Instrumental fallback.** If vocal energy is below a threshold, take the most salient monophonic line from the "other" stem (e.g. highest-energy contour from basic-pitch or a pitch tracker on that stem).
 - [ ] **5.4 Quantize the melody** with the existing `_fit_divisions` / `snap` logic, keeping the level grid limits.
 - [ ] **5.5 Learn the quantizer constants.** Fit `TIMING_NOISE_BEATS`, `STRAY_NOTE_SHARE`, `DIVISION_CHANGE_COST` and the tuplet costs by grid search, or maximum likelihood, against the truth set (melody F1 + notation). Possibly use separate values for vocals and instruments. Update the comments with the fitted evidence.

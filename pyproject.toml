@@ -22,6 +22,7 @@ dependencies = [
     "setuptools<81",
     "beat-this>=1.1.0",
     "demucs>=4.0.1",
+    "torchcrepe>=0.0.24",
 ]
 
 [project.scripts]

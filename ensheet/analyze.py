@@ -20,7 +20,18 @@ RETRIGGER_AMPLITUDE_RATIO = 0.9
 # beats closer than this x the median gap are checked for an extra beat (see drop_double_beats)
 CLOSE_BEATS_GAP = 0.6
 BEAT_CHECKPOINT = "final0"  # which of beat_this's trained weight files to load; part of the cache key
-ANALYSIS_VERSION = 4  # bump when analyze's output changes for the same audio and models, so cached results are redone
+ANALYSIS_VERSION = 5  # bump when analyze's output changes for the same audio and models, so cached results are redone
+# The sung melody comes from a pitch tracker on the vocals stem: the pitch heard in each short frame, or none where
+# nobody sings. Range C2-C6 covers bass to soprano; a wider one lets breaths and hiss pass as very high or low notes.
+MELODY_LOWEST_PITCH_NAME, MELODY_HIGHEST_PITCH_NAME = "C2", "C6"
+MELODY_SAMPLE_RATE = 16000  # the rate torchcrepe's model was trained at
+MELODY_HOP_SAMPLES = 160  # one pitch every 10 ms
+# torchcrepe's "full" model took 298 s on a 200 s vocals stem on CPU, three times Demucs; "tiny" took 16 s
+MELODY_MODEL = "tiny"
+# Frames whose periodicity (how clearly one pitch repeats, 0-1) is below this are unvoiced; torchcrepe's README value
+VOICED_PERIODICITY = 0.21
+# a vocals-stem note counts as sung when the pitch tracker hears a voice in at least this share of its frames
+MIN_SUNG_SHARE = 0.5
 
 
 @dataclass
@@ -30,6 +41,7 @@ class Analysis:
     beats: np.ndarray  # seconds, as tracked (render extends and aligns them)
     downbeats: np.ndarray  # seconds, each one of the beats
     stems: dict[str, list] | None = None  # notes per separated stem, for arrange_for_piano; None: the mix only
+    melody: list | None = None  # the sung line from the vocals stem's pitch track; None without separation
 
 
 def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = None,
@@ -40,20 +52,21 @@ def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = Non
 
     cache_key = f"v{ANALYSIS_VERSION}-basic-pitch-{version('basic-pitch')}-beat-this-{version('beat-this')}-{BEAT_CHECKPOINT}"
     if separation:
-        cache_key += f"-demucs-{version('demucs')}-{separation}"
+        cache_key += f"-demucs-{version('demucs')}-{separation}-torchcrepe-{version('torchcrepe')}-{MELODY_MODEL}"
     cache_path = cache_dir / hashlib.sha256(wav_path.read_bytes()).hexdigest() / f"{cache_key}.json"
     if cache_path.is_file():
         cached = json.loads(cache_path.read_text())
         stems = {name: [tuple(note_event) for note_event in notes] for name, notes in cached["stems"].items()}
+        melody = None if cached["melody"] is None else [tuple(note_event) for note_event in cached["melody"]]
         return Analysis(drop_stem_duplicates(list(stems.values())), np.array(cached["beats"]),
-                        np.array(cached["downbeats"]), stems)
+                        np.array(cached["downbeats"]), stems, melody)
     analysis = analyze(wav_path, separation=separation, source_path=source_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     # Written aside and renamed into place: another worker may read this entry while it is written, and a write cut
     # short in place would fail that song at every level from then on.
     partial_path = cache_path.with_name(f"{cache_path.name}.{os.getpid()}.tmp")
     partial_path.write_text(json.dumps({"stems": analysis.stems, "beats": analysis.beats.tolist(),
-                                        "downbeats": analysis.downbeats.tolist()}))
+                                        "downbeats": analysis.downbeats.tolist(), "melody": analysis.melody}))
     os.replace(partial_path, cache_path)
     return analysis
 
@@ -63,16 +76,61 @@ def analyze(wav_path: Path, notes=None, beats=None, downbeats=None, separation: 
     """Transcribe and track beats. Passing notes, beats or downbeats skips that stage: eval.ablate feeds in the
     truth's, to see how much of the error each stage causes. Separation splits source_path (the original, stereo)
     when given."""
-    stems = None
+    stems = melody = None
     if notes is None:
         stem_paths = separate(source_path or wav_path, separation) if separation else [wav_path]
         stems = {path.stem: merge_retriggers(transcribe(path)) for path in stem_paths}
         notes = drop_stem_duplicates(list(stems.values()))
+        vocals_path = next((path for path in stem_paths if path.stem == "vocals"), None)
+        if separation and vocals_path:
+            frame_times, pitches_midi = track_vocal_pitch(vocals_path)
+            melody = correct_sung_pitches(stems["vocals"], frame_times, pitches_midi)
     if beats is None or downbeats is None:
         tracked_beats, tracked_downbeats = estimate_beats(wav_path)
         beats = tracked_beats if beats is None else beats
         downbeats = tracked_downbeats if downbeats is None else downbeats
-    return Analysis(list(notes), np.asarray(beats, dtype=float), np.asarray(downbeats, dtype=float), stems)
+    return Analysis(list(notes), np.asarray(beats, dtype=float), np.asarray(downbeats, dtype=float), stems, melody)
+
+
+def track_vocal_pitch(vocals_path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return (frame start times s, MIDI pitch per frame or NaN where nobody sings).
+
+    torchcrepe is a network trained on recorded voices. librosa's pyin, a hand-built tracker, scored worse as the
+    melody's pitch source (melody F1 0.19 vs torchcrepe's 0.23 on sung pop): it took accompaniment that Demucs left in
+    the vocals stem for singing.
+    """
+    import librosa
+    import torch
+    import torchcrepe
+
+    samples, _ = librosa.load(str(vocals_path), sr=MELODY_SAMPLE_RATE, mono=True)
+    frequencies, periodicity = torchcrepe.predict(
+        torch.from_numpy(samples)[None], MELODY_SAMPLE_RATE, hop_length=MELODY_HOP_SAMPLES,
+        fmin=librosa.note_to_hz(MELODY_LOWEST_PITCH_NAME), fmax=librosa.note_to_hz(MELODY_HIGHEST_PITCH_NAME),
+        model=MELODY_MODEL, batch_size=1024, device="cuda" if torch.cuda.is_available() else "cpu", return_periodicity=True)
+    frequencies, periodicity = frequencies[0].cpu().numpy(), periodicity[0].cpu().numpy()
+    pitches_midi = np.where(periodicity >= VOICED_PERIODICITY, librosa.hz_to_midi(frequencies), np.nan)
+    frame_times = np.arange(len(frequencies)) * MELODY_HOP_SAMPLES / MELODY_SAMPLE_RATE
+    return frame_times, pitches_midi
+
+
+def correct_sung_pitches(vocals_notes, frame_times, pitches_midi) -> list[tuple[float, float, int, float]]:
+    """basic-pitch's vocals notes with each pitch replaced by the pitch tracker's median over the note.
+
+    basic-pitch alone picks wrong pitches on the vocals stem: it is built for many notes at once. Cutting the pitch
+    track into notes ourselves was worse (melody F1 0.23 vs 0.27 on 6 sung songs): its note starts scattered by
+    110-160 ms, so basic-pitch, which has a model output for note starts (onsets), keeps deciding where notes start and
+    end. Notes the tracker hears no voice in are accompaniment that leaked into the vocals stem, and are dropped.
+    """
+    frame_times = np.asarray(frame_times, dtype=float)
+    pitches_midi = np.asarray(pitches_midi, dtype=float)
+    corrected = []
+    for start, end, _, amplitude in vocals_notes:
+        note_pitches = pitches_midi[(frame_times >= start) & (frame_times < end)]
+        voiced_pitches = note_pitches[~np.isnan(note_pitches)]
+        if len(note_pitches) and len(voiced_pitches) >= MIN_SUNG_SHARE * len(note_pitches):
+            corrected.append((start, end, int(np.round(np.median(voiced_pitches))), amplitude))
+    return corrected
 
 
 def transcribe(wav_path: Path) -> list[tuple[float, float, int, float]]:
