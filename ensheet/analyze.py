@@ -122,8 +122,6 @@ def correct_sung_pitches(vocals_notes, frame_times, pitches_midi) -> list[tuple[
     110-160 ms, so basic-pitch, which has a model output for note starts (onsets), keeps deciding where notes start and
     end. Notes the tracker hears no voice in are accompaniment that leaked into the vocals stem, and are dropped.
     """
-    frame_times = np.asarray(frame_times, dtype=float)
-    pitches_midi = np.asarray(pitches_midi, dtype=float)
     corrected = []
     for start, end, _, amplitude in vocals_notes:
         note_pitches = pitches_midi[(frame_times >= start) & (frame_times < end)]

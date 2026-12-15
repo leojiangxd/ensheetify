@@ -147,7 +147,6 @@ def test_midi_starts_at_audio_time_zero(tmp_path, first_beat):
     assert np.allclose(note_on_seconds, beat_times[1:-1], atol=0.005)
 
 
-
 def test_extend_beats_back_covers_intro():
     beat_times = np.array([17.0, 18.0, 19.0, 20.1, 20.9])  # median spacing 1.0
     extended = extend_beats_back(beat_times, first_note_seconds=0.3)
@@ -173,7 +172,7 @@ def test_arrange_for_piano():
     hands = [hand.flatten().notes for hand in quantize(melody + left, beats, right_hand=[True] * len(melody) + [False] * len(left)).parts]
     assert [[element.pitches[0].midi for element in hand] for hand in hands] == [[64, 67, 79, 69], [36, 45]]
     # without stems the melody is the top of everything and the bass the low notes
-    melody, left = arrange_for_piano({"audio": sorted(bass + other + [(0.0, 4.0, 72, 0.7), (4.0, 8.0, 76, 0.7)])}, beats)
+    melody, left = arrange_for_piano({"mix": sorted(bass + other + [(0.0, 4.0, 72, 0.7), (4.0, 8.0, 76, 0.7)])}, beats)
     assert [pitch for _, _, pitch, _ in melody] == [72, 76] and min(pitch for _, _, pitch, _ in left) == 36
 
 

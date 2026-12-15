@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-TEMPO_SWING = 0.12  # largest tempo change either way (±12%): within the ±10-15% the plan asks for
+TEMPO_SWING = 0.12  # largest tempo change either way (±12%)
 TEMPO_CURVE_SECONDS = 4.0  # spacing of the random tempo points; smooth over a bar or two, like phrasing
 ONSET_JITTER_SECONDS = 0.02  # std dev of a single note's timing error
 MIN_NOTE_SECONDS = 0.03  # a jittered note never becomes shorter than this

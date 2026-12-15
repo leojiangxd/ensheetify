@@ -1,7 +1,7 @@
 """Rule-based piano arrangement: the melody in the right hand, bass and chord tones in the left.
 
 Notes come per stem, one instrument group that Demucs separated from the mix (vocals, bass, other), or as one
-"audio" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
+"mix" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
 C# 1, ... B 11), i.e. the MIDI pitch % 12.
 """
 import numpy as np
@@ -25,10 +25,10 @@ def arrange_for_piano(notes_by_stem, beat_times, bar_beats: int = 4, pickup_beat
     """Return (right-hand melody, left-hand accompaniment) note events for a playable piano part.
 
     Right hand: one melody line, from melody_notes (the vocals' pitch track) or else the vocals stem's notes when
-    there are enough of them, else the top of everything heard. Left hand, per beat: the bass note (bass stem, else the low notes) and up to CHORD_TONES
-    pitch classes (note names regardless of octave) that sound most in that beat, placed within a 10th above it;
-    held while the beat's chord repeats, struck again each bar (bar_beats long, the first full one pickup_beats in). Drums are not in
-    notes_by_stem (separate leaves them out).
+    there are enough of them, else the top of everything heard. Left hand, per beat: the bass note (bass stem, else
+    the low notes) and up to CHORD_TONES pitch classes (note names regardless of octave) that sound most in that
+    beat, placed within a 10th above it; held while the beat's chord repeats, struck again each bar (bar_beats long,
+    the first full one pickup_beats in). Drums are not in notes_by_stem (separate leaves them out).
     """
     beat_times = np.asarray(beat_times, dtype=float)
     all_notes = drop_stem_duplicates(list(notes_by_stem.values()))

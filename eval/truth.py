@@ -47,7 +47,7 @@ class TruthUnavailable(Exception):
 @dataclass
 class Truth:
     name: str  # e.g. "piano/prelude", "piano/prelude~rubato", "real/swd-SC06-05"
-    category: str  # piano, band or real: floors and aggregates are per category
+    category: str  # the truth/ folder it came from (piano, band, real, sung, ...): floors and aggregates are per category
     audio: Path
     intervals: np.ndarray  # (n, 2) seconds, pitched notes only
     pitches: np.ndarray  # (n,) MIDI
