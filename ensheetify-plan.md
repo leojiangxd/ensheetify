@@ -10,7 +10,7 @@ Product goal: **any audio** (pop, rock, vocal + guitar, orchestral, solo piano) 
 
 1. **One phase per commit, one batch of phases per branch/PR.** Don't mix phases inside a commit.
 2. **Run tests before and after:** `uv run pytest`. `tests/test_accuracy.py` skips without MuseScore + fluidsynth (Windows: fluidsynth from its GitHub releases on PATH, `winget install Musescore.Musescore`). Report skips explicitly; never call a skipped run passing.
-3. **Measure every pipeline change** with `uv run python -m eval.report --jobs 3 --compare eval/baseline.json` (~6 min for 28 songs on a 16-core CPU). Put the before/after numbers in the PR description.
+3. **Measure every pipeline change** with `uv run python -m eval.report --jobs 3 --compare eval/baseline.json` (~6 min for 28 songs on a 16-core CPU; with `--separate`, about an hour for the ~49 Lieder and sung songs, since Demucs runs on the CPU here). While tuning, score a few songs with `--songs` and add `--cache` when only arranging or rendering changed; run the full set once, without `--cache`, for the PR's before/after numbers.
 4. **Never lower the floors** in `tests/test_accuracy.py` (`MIN_ONSET_F1`, `MIN_BEAT_F`, `MIN_NOTATION`) to get green. Raise them when a change improves the scores.
 5. **Never commit copyrighted audio or scores.** Use `tests/data/truth/*/private/`, which is already git-ignored. Commit only derived numbers (JSON).
 6. **Follow the existing code style:**

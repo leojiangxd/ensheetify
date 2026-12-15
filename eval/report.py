@@ -1,12 +1,15 @@
 """Report card: run the pipeline on every truth song and print the metrics, per song and per category.
 
     uv run python -m eval.report [--songs NAME...] [--out tests/out/report.json] [--compare eval/baseline.json] [--jobs N]
-                                 [--separate htdemucs|htdemucs_6s] [--arrange]
+                                 [--separate htdemucs|htdemucs_6s] [--arrange] [--cache]
 
 --songs keeps songs whose name contains any of the given strings (e.g. --songs swd-SC06-05 piano/).
 --separate and --arrange score that version of the pipeline (see ensheet.pipeline.run): --separate splits the mix
 into stems (vocals, bass, drums, other) with a Demucs model first, --arrange writes a playable melody-and-chords part.
 Each song's audio is kept in tests/out/eval/<song>/ and the pipeline output in tests/out/eval/<song>/<variant>/.
+--cache reuses each song's analysis (separation, transcription, beats, melody) from tests/out/cache/, so a run after a
+change to arranging or rendering takes minutes instead of an hour. Leave it off after changing analyze or separate
+without bumping ANALYSIS_VERSION: the cache would score the old analysis.
 """
 import argparse
 import functools
@@ -38,13 +41,13 @@ def rounded_scores(truth: Truth, midi_path: Path) -> dict:
             for key, value in metrics.score(truth, midi_path).items()}
 
 
-def evaluate(truth: Truth, separation: str | None = None, arrange: bool = False) -> dict | str:
+def evaluate(truth: Truth, separation: str | None = None, arrange: bool = False, cache: bool = False) -> dict | str:
     """The song's metrics, or the error that stopped it: one broken song must not lose a long run's results."""
     try:
         from ensheet.pipeline import run
 
         out_dir = OUT / "eval" / truth.name.replace("/", "_") / variant_name(separation, arrange)
-        outputs = run(truth.audio, out_dir, separation=separation, arrange=arrange)
+        outputs = run(truth.audio, out_dir, separation=separation, arrange=arrange, cache_dir=OUT / "cache" if cache else None)
         midi_path = next(path for path in outputs if path.suffix == ".mid")
         return {**rounded_scores(truth, midi_path), "category": truth.category}
     except Exception as error:  # noqa: BLE001
@@ -115,6 +118,7 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=1, help="songs run in parallel (each loads its own models)")
     parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this Demucs model first")
     parser.add_argument("--arrange", action="store_true", help="score the melody-and-chords arrangement")
+    parser.add_argument("--cache", action="store_true", help="reuse each song's analysis from tests/out/cache/")
     args = parser.parse_args()
     variant = variant_name(args.separate, args.arrange)
 
@@ -127,7 +131,7 @@ def main() -> None:
             truths[name] = truth
     songs = {}
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        score_song = functools.partial(evaluate, separation=args.separate, arrange=args.arrange)
+        score_song = functools.partial(evaluate, separation=args.separate, arrange=args.arrange, cache=args.cache)
         for name, result in zip(truths, pool.map(score_song, truths.values())):
             if isinstance(result, str):
                 unavailable[name] = f"failed: {result}"
