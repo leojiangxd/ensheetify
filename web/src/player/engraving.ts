@@ -20,10 +20,12 @@ async function loadVerovio() {
 
 /**
  * Verovio's `scale` is the notation size in percent. Its page width is in its own units, which come out as CSS pixels
- * at 100%, so this width makes the drawing exactly as wide as the column. Phones get smaller notation so a line holds a few bars.
+ * at 100%, so this width makes the drawing exactly as wide as the column. Phones get slightly smaller notation: at 40 a
+ * 360-390px screen shows one bar a line, two when they are sparse, with a 7.2px staff space against 8.3px on desktop,
+ * and the densest bar we have (35 notes) still leaves 4px between noteheads.
  */
 function layout(width: number) {
-  const scale = width < 560 ? 30 : 46
+  const scale = width < 560 ? 40 : 46
   return { scale, pageWidth: Math.round((width * 100) / scale) }
 }
 
