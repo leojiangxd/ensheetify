@@ -62,7 +62,7 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
   return (
     <>
       <div className="downloads" role="group" aria-label="Download">
-        <a href={fileUrl(upload, 'pdf')} download className="primary">PDF</a>
+        <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
         <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
         <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
       </div>
@@ -160,7 +160,7 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
           autoFocus
         />
         <div className="song-actions">
-          <button type="submit" className="secondary compact" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+          <button type="submit" className="quiet compact song-action-lead" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
           <button type="button" className="quiet compact" onClick={stopRenaming}>Cancel</button>
         </div>
         {meta}
@@ -172,7 +172,7 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
     <div className="song-head">
       <h1 className="song-title">{displayName(upload)}</h1>
       <div className="song-actions">
-        <button ref={renameButton} type="button" className="secondary compact" onClick={() => setDraft(displayName(upload))}>
+        <button ref={renameButton} type="button" className="quiet compact song-action-lead" onClick={() => setDraft(displayName(upload))}>
           Rename
         </button>
         {STATUS[upload.status].canDelete && (

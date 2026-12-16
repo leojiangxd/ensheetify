@@ -69,8 +69,19 @@
 .song-actions {
   grid-area: actions;
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin-top: 0.45rem;
+}
+
+/* Rename and Save lead the pair in ink, as the row actions do on My songs; Cancel and Delete stay quiet grey. */
+.song-action-lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* line the last button's text up with the column edge, as its padding would leave it short */
+.song-actions > :last-child {
+  margin-right: calc(-1 * var(--space-2));
 }
 
 .song-meta {
@@ -160,6 +171,11 @@
 
   .song-actions {
     margin-top: var(--space-1);
+    margin-left: calc(-1 * var(--space-2));
+  }
+
+  .song-actions > :last-child {
+    margin-right: 0;
   }
 
   .waiting-panel {
