@@ -38,7 +38,6 @@
   text-underline-offset: 0.3em;
 }
 
-/* the page you are on: ink text over a brass rule */
 .header-link.active {
   color: var(--ink);
   text-decoration: underline;

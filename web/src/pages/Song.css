@@ -107,7 +107,6 @@
   grid-area: error;
 }
 
-/* Ready: the downloads lead, then the score with its player. */
 .downloads {
   display: flex;
   flex-wrap: wrap;
