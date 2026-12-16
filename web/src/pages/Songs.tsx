@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, Navigate } from 'react-router'
 import { usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -28,20 +29,20 @@ type RowActionsProps = { upload: Upload; onRetry: (upload: Upload) => void; onDe
 
 /** The PDF leads; everything else sits back. Each control names its song for screen readers, as rows repeat them. */
 function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
-  const songName = <span className="visually-hidden">, {displayName(upload)}</span>
+  const named = (action: string) => ({ children: action, 'aria-label': `${action}, ${displayName(upload)}` })
   return (
     <div className="row-actions">
       {upload.status === 'ready' && (
         <>
-          <a href={fileUrl(upload, 'pdf')} download className="secondary compact">PDF{songName}</a>
-          <a href={fileUrl(upload, 'midi')} download className="quiet compact">MIDI{songName}</a>
+          <a href={fileUrl(upload, 'pdf')} download className="secondary compact" {...named('PDF')} />
+          <a href={fileUrl(upload, 'midi')} download className="quiet compact" {...named('MIDI')} />
         </>
       )}
       {upload.status === 'failed' && (
-        <button type="button" className="secondary compact" onClick={() => onRetry(upload)}>Try again{songName}</button>
+        <button type="button" className="secondary compact" onClick={() => onRetry(upload)} {...named('Try again')} />
       )}
       {STATUS[upload.status].canDelete && (
-        <button type="button" className="quiet compact danger" onClick={() => onDelete(upload)}>Delete{songName}</button>
+        <button type="button" className="quiet compact danger" onClick={() => onDelete(upload)} {...named('Delete')} />
       )}
     </div>
   )
@@ -79,10 +80,11 @@ export function Songs() {
     setDeleteError('')
     try {
       await deleteUpload(upload)
-      setConfirming(null)
-      reload()
+      // close the modal first: while it is open the rest of the page is inert and can't take focus
+      flushSync(() => setConfirming(null))
       // the row and its Delete button are gone, so focus moves to the list's heading
       heading.current?.focus()
+      reload()
     } catch (failure) {
       setDeleteError((failure as Error).message)
     } finally {
@@ -135,7 +137,7 @@ export function Songs() {
                   <span className="level-number">{upload.level}</span> {LEVELS[upload.level - 1].name}
                 </td>
                 <td data-label="Uploaded"><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></td>
-                <td><StatusBadge status={upload.status} /></td>
+                <td className="song-status"><StatusBadge status={upload.status} /></td>
                 <td className="row-actions-cell">
                   <RowActions
                     upload={upload}

@@ -68,11 +68,21 @@
   width: 1%;
 }
 
+/* the actions sit flush right so Delete keeps one column, and the heading follows them */
+.songs .data-table thead th:last-child {
+  text-align: right;
+}
+
 .row-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: var(--space-1);
+}
+
+/* line a quiet button's text up with the cell edge, as its padding would leave it short */
+.row-actions > .quiet:last-child {
+  margin-right: calc(-1 * var(--space-2));
 }
 
 @media (max-width: 40rem) {
@@ -84,6 +94,7 @@
   }
 
   .song-name,
+  .song-status,
   .row-actions-cell {
     flex-basis: 100%;
     max-width: none;
@@ -93,7 +104,6 @@
     justify-content: flex-start;
   }
 
-  /* line a quiet button's text up with the rows' left edge */
   .row-actions > .quiet:first-child {
     margin-left: calc(-1 * var(--space-2));
   }
