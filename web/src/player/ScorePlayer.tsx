@@ -132,13 +132,15 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     return () => cancelAnimationFrame(frame)
   }, [playing])
 
+  const duration = performance?.duration ?? 0
   const sheetNotes = score.state === 'drawn' ? score.notes : undefined
   const pages = score.state === 'drawn' ? score.pages : undefined
   const soundingAt = useMemo(() => performance && sheetNotes && scoreFollower(performance, sheetNotes), [performance, sheetNotes])
 
   // `pages` is a dependency because a redraw replaces every note element
   useEffect(() => {
-    const ids = soundingAt && (playing || position > 0) ? soundingAt(position) : []
+    // nothing is lit before the song starts or once it has finished
+    const ids = soundingAt && (playing || (position > 0 && position < duration)) ? soundingAt(position) : []
     const notes = ids.flatMap((id) => pagesElement.current?.querySelector(`#${CSS.escape(id)}`) ?? [])
     for (const note of litNotes.current) if (!notes.includes(note)) note.classList.remove('is-sounding')
     for (const note of notes) note.classList.add('is-sounding')
@@ -148,7 +150,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     if (!playing || !system || system === followedSystem.current) return
     followedSystem.current = system
     if (Date.now() - lastUserScroll.current > USER_SCROLL_PAUSE_MS) bringIntoView(system, transport.current!)
-  }, [soundingAt, position, playing, pages])
+  }, [soundingAt, position, duration, playing, pages])
 
   async function togglePlay() {
     let current = playback.current
@@ -162,7 +164,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     if (!current) {
       current = new PianoPlayback(performance, () => {
         setPlaying(false)
-        setPosition(0)
+        setPosition(performance.duration)
       })
       current.seek(position)
       playback.current = current
@@ -210,8 +212,6 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     document.addEventListener('keydown', listener)
     return () => document.removeEventListener('keydown', listener)
   }, [])
-
-  const duration = performance?.duration ?? 0
 
   useEffect(() => {
     const element = seekBar.current!

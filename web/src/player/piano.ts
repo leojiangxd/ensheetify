@@ -83,10 +83,12 @@ export class PianoPlayback {
     return Math.min(Math.max(from + this.audibleTime() - startedAt, from), this.performance.duration)
   }
 
+  /** Plays from the current position, or from the beginning once the song has finished. */
   play() {
     if (this.transport.playing) return
     void this.context.resume()
-    this.start(this.transport.position)
+    const { position } = this.transport
+    this.start(position >= this.performance.duration ? 0 : position)
   }
 
   pause() {
@@ -131,9 +133,9 @@ export class PianoPlayback {
       this.nextNote += 1
     }
     if (this.position() >= duration) {
-      // the last notes ring out on their own; only the transport stops
+      // the last notes ring out on their own; only the transport stops, resting at the end
       window.clearInterval(this.timer)
-      this.transport = { playing: false, position: 0 }
+      this.transport = { playing: false, position: duration }
       this.onFinished()
     }
   }
