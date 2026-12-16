@@ -35,7 +35,7 @@ function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
       {upload.status === 'ready' && (
         <>
           <a href={fileUrl(upload, 'pdf')} download className="secondary compact" aria-label={forSong('PDF')}>PDF</a>
-          <a href={fileUrl(upload, 'midi')} download className="quiet compact" aria-label={forSong('MIDI')}>MIDI</a>
+          <a href={fileUrl(upload, 'midi')} download className="secondary compact" aria-label={forSong('MIDI')}>MIDI</a>
         </>
       )}
       {upload.status === 'failed' && (
