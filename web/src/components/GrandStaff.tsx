@@ -12,8 +12,8 @@ const TREBLE_CLEF = '\u{1D11E}'
 const BASS_CLEF = '\u{1D122}'
 // Drawn rather than taken from Noto Music so it spans both staves exactly: two tapered strokes meeting at a point.
 const BRACE_PATH =
-  'M19 28C12.5 31 12.5 38 12.5 48L12.5 76C12.5 84 11 88 8 90C11 92 12.5 96 12.5 104L12.5 132C12.5 142 12.5 149 19 152' +
-  'C15 148 15.5 142 15.5 132L15.5 104C15.5 96 13 92 8 90C13 88 15.5 84 15.5 76L15.5 48C15.5 38 15 32 19 28Z'
+  'M22 28C15 31 14.8 38 14.8 48L14.8 76C14.8 84 13.5 88 10 90C13.5 92 14.8 96 14.8 104L14.8 132C14.8 142 15 149 22 152' +
+  'C18.2 148 18.6 142 18.6 132L18.6 104C18.6 96 16 92 10 90C16 88 18.6 84 18.6 76L18.6 48C18.6 38 18.2 32 22 28Z'
 
 function staffLines(bottom: number) {
   return [0, 1, 2, 3, 4].map((line) => (

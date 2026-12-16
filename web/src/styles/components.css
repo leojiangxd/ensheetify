@@ -127,6 +127,13 @@
   text-decoration-thickness: 2px;
 }
 
+.lede {
+  max-width: 34em;
+  margin-top: var(--space-5);
+  color: var(--ink-soft);
+  font-size: var(--step-1);
+}
+
 /* Form fields */
 
 .field-label {
@@ -213,13 +220,14 @@
   background: var(--paper-deep);
 }
 
-.segment.is-selected {
+.segment:has(:checked),
+.segment[aria-current='page'] {
   background: var(--ink);
   color: var(--surface);
 }
 
 .segment:focus-visible,
-.segment.has-focus {
+.segment:has(:focus-visible) {
   outline: 2px solid var(--brass);
   outline-offset: -5px;
 }

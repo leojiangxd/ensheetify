@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Header } from '../components/Header'
 import { SubmitForm } from '../components/SubmitForm'
 import { LEVELS, OUTPUTS, STEPS } from '../content'
+import { DEFAULT_LEVEL, savedSubmissionDraft } from '../uploads'
 
 export function Landing() {
-  const [level, setLevel] = useState(2)
+  const [level, setLevel] = useState(() => savedSubmissionDraft()?.level ?? DEFAULT_LEVEL)
 
   function chooseLevel(newLevel: number) {
     setLevel(newLevel)
