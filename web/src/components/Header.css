@@ -75,3 +75,8 @@
     grid-column: 2;
   }
 }
+
+/* a quiet button's padding would leave its text short of the page edge */
+.header-end > .quiet:last-child {
+  margin-right: calc(-1 * var(--space-2));
+}
