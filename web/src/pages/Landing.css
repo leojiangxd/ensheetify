@@ -22,6 +22,10 @@
   padding-top: var(--space-8);
 }
 
+.section:last-child {
+  padding-bottom: var(--space-9);
+}
+
 .section h2 {
   max-width: 24em;
   margin-bottom: var(--space-6);
@@ -113,17 +117,6 @@
 .output-body {
   margin-bottom: var(--space-3);
   color: var(--ink-soft);
-}
-
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-9);
-  padding-block: var(--space-5) var(--space-6);
-  border-top: 1px solid var(--ink);
 }
 
 @media (max-width: 60rem) {

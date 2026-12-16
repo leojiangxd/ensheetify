@@ -9,15 +9,6 @@ const SECTION_LINKS = [
   { href: '#outputs', label: 'What you get' },
 ]
 
-/** The landing page's sections, linked from its header and footer; each place gives its landmark its own label. */
-export function SectionLinks({ label }: { label: string }) {
-  return (
-    <nav className="section-links" aria-label={label}>
-      {SECTION_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
-    </nav>
-  )
-}
-
 export function Header() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -38,7 +29,11 @@ export function Header() {
   return (
     <header className="site-header wrap">
       <Link to="/" className="wordmark">ensheetify</Link>
-      {pathname === '/' && <SectionLinks label="Sections" />}
+      {pathname === '/' && (
+        <nav className="section-links" aria-label="Sections">
+          {SECTION_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+        </nav>
+      )}
       <div className="header-end">
         {user && (
           <>

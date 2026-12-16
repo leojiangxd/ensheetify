@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ComingSoon } from '../components/ComingSoon'
 import { DataTable } from '../components/DataTable'
-import { Header, SectionLinks } from '../components/Header'
+import { Header } from '../components/Header'
 import { SubmitForm } from '../components/SubmitForm'
 import { LEVELS, OUTPUTS, STEPS } from '../content'
 import { DEFAULT_LEVEL, savedSubmissionDraft } from '../uploads'
@@ -22,7 +22,7 @@ export function Landing() {
     <>
       <Header />
 
-      <main id="top">
+      <main>
         <section className="hero wrap" id="start">
           <div className="hero-copy">
             <h1>Turn any song into a piano arrangement you can actually play.</h1>
@@ -79,11 +79,6 @@ export function Landing() {
           </ul>
         </section>
       </main>
-
-      <footer className="site-footer wrap">
-        <a href="#top" className="wordmark">ensheetify</a>
-        <SectionLinks label="Footer" />
-      </footer>
     </>
   )
 }
