@@ -129,7 +129,8 @@ export function Songs() {
         ) : !uploads ? (
           <p className="notice">Loading your songs...</p>
         ) : uploads.length === 0 ? (
-          <p className="notice">No songs yet. Arrange one with the form.</p>
+          // with no songs the form opens by itself, and needs no pointing to until it is closed
+          !showForm && <p className="notice">No songs yet. Arrange one with the form.</p>
         ) : (
           <DataTable columns={['Song', 'Level', 'Uploaded', 'Status', 'Sheet music']}>
             {uploads.map((upload) => (
