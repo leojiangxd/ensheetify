@@ -137,6 +137,7 @@ export function Songs() {
               <tr key={upload.id}>
                 <th scope="row" className="song-name">
                   <Link to={`/songs/${upload.id}`} title={displayName(upload)}>{displayName(upload)}</Link>
+                  {upload.status === 'failed' && upload.error && <p className="error">{upload.error}</p>}
                 </th>
                 <td data-label="Level" className="song-level">
                   <span className="level-number">{upload.level}</span> {LEVELS[upload.level - 1].name}
