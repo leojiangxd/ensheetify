@@ -1,5 +1,6 @@
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { fetchOrThrow } from '../api'
+import { NewTabLink } from '../components/NewTabLink'
 import { fileUrl, type Upload } from '../uploads'
 import { engrave, type Engraving } from './engraving'
 import { scoreFollower, type Sheet } from './follow'
@@ -340,8 +341,8 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
         )}
       </div>
       <p className="sound-credit">
-        Piano sound: <a href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</a> by Alexander
-        Holm, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+        Piano sound: <NewTabLink href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</NewTabLink>{' '}
+        by Alexander Holm, <NewTabLink href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</NewTabLink>
       </p>
     </>
   )
