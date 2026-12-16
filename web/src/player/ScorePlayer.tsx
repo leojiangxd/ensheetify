@@ -250,6 +250,8 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
             onClick={togglePlay}
             disabled={!performance}
             aria-busy={loadingSound}
+            aria-keyshortcuts="Space"
+            title={`${playing ? 'Pause' : 'Play'} (Space)`}
           >
             <PlayIcon playing={playing} />
             {loadingSound ? 'Loading...' : playing ? 'Pause' : 'Play'}
