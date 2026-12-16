@@ -54,6 +54,9 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   const [playing, setPlaying] = useState(false)
   // seconds into the song; while playing it follows the audio clock
   const [position, setPosition] = useState(0)
+  // Screen readers read out each change to the focused seek bar's value text, so that text changes only when someone
+  // seeks or playback starts or stops, never with the clock.
+  const [spokenPosition, setSpokenPosition] = useState(0)
   const [error, setError] = useState('')
   const playback = useRef<PianoPlayback>(null)
   const transport = useRef<HTMLDivElement>(null)
@@ -158,13 +161,13 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     if (current?.playing) {
       current.pause()
       setPlaying(false)
-      setPosition(current.position())
+      jumpTo(current.position())
       return
     }
     if (!current) {
       current = new PianoPlayback(performance, () => {
         setPlaying(false)
-        setPosition(performance.duration)
+        jumpTo(performance.duration)
       })
       current.seek(position)
       playback.current = current
@@ -186,12 +189,19 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     followAgain()
     current.play()
     setPlaying(true)
+    // after the end, playing starts over from the beginning
+    jumpTo(current.position())
   }
 
   function seek(seconds: number) {
     followAgain()
-    setPosition(seconds)
+    jumpTo(seconds)
     playback.current?.seek(seconds)
+  }
+
+  function jumpTo(seconds: number) {
+    setPosition(seconds)
+    setSpokenPosition(seconds)
   }
 
   /** Playing or seeking asks to see the music, even right after scrolling away from it. */
@@ -257,7 +267,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
               onChange={(event) => seek(event.currentTarget.valueAsNumber)}
               disabled={!performance}
               aria-label="Playback position"
-              aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
+              aria-valuetext={`${formatTime(spokenPosition)} of ${formatTime(duration)}`}
               style={{ '--progress': `${dotOffset + seekGeometry.dotSize / 2}px` } as CSSProperties}
             />
             <span className="seek-dot" style={{ translate: `${dotOffset}px` }} />
