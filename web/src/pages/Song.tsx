@@ -4,6 +4,7 @@ import { request, usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
+import { NewTabLink } from '../components/NewTabLink'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
 import { StatusBadge } from '../components/StatusBadge'
 import { LEVELS } from '../content'
@@ -140,6 +141,7 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
       <div><dt>Level</dt><dd>{upload.level} {LEVELS[upload.level - 1].name}</dd></div>
       <div><dt>Uploaded</dt><dd><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></dd></div>
       <div><dt>Status</dt><dd><StatusBadge status={upload.status} /></dd></div>
+      {upload.source_url && <div><dt>Source</dt><dd><NewTabLink href={upload.source_url}>YouTube</NewTabLink></dd></div>}
     </dl>
   )
 
