@@ -64,13 +64,6 @@
   white-space: nowrap;
 }
 
-.level-number {
-  margin-right: 0.2em;
-  font-family: var(--serif);
-  font-weight: 600;
-  font-variant-numeric: lining-nums;
-}
-
 .row-actions-cell {
   width: 1%;
 }

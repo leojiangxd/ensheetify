@@ -1,0 +1,188 @@
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-7) clamp(2rem, 5vw, 5rem);
+  padding-block: var(--space-4) var(--space-6);
+  scroll-margin-top: var(--space-4);
+}
+
+.hero h1 {
+  max-width: 13em;
+  font-size: var(--step-display);
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+}
+
+.hero .lede {
+  max-width: 32em;
+}
+
+.section {
+  padding-top: var(--space-8);
+}
+
+.section h2 {
+  max-width: 24em;
+  margin-bottom: var(--space-6);
+}
+
+.level-guide .level-number {
+  display: inline-block;
+  width: 1.5em;
+  font-size: var(--step-1);
+}
+
+.level-guide tbody th {
+  white-space: nowrap;
+}
+
+.level-guide tr.is-current {
+  background: var(--brass-wash);
+}
+
+.level-guide tr.is-current .level-number {
+  color: var(--brass-text);
+}
+
+.level-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Bars of music: a staff's top and bottom lines, barlines between steps, and a bar number above each. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: var(--space-7);
+  margin-top: var(--space-7);
+  padding: 0;
+  list-style: none;
+  counter-reset: bar;
+}
+
+.steps li {
+  position: relative;
+  padding: var(--space-5) var(--space-5) var(--space-6);
+  border-block: 1px solid var(--ink-soft);
+  border-left: 1px solid var(--ink-soft);
+  counter-increment: bar;
+}
+
+.steps li:nth-child(3n) {
+  border-right: 1px solid var(--ink-soft);
+}
+
+.steps li::before {
+  content: counter(bar);
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding-bottom: 0.2rem;
+  color: var(--brass-text);
+  font-family: var(--serif);
+  font-size: var(--step--1);
+  font-style: italic;
+  font-weight: 600;
+}
+
+/* The final barline that ends a piece: a thin line, then a thick one. */
+.steps li:last-child::after {
+  content: '';
+  position: absolute;
+  inset: -1px -1px -1px auto;
+  width: 7px;
+  border-left: 1px solid var(--ink);
+  border-right: 4px solid var(--ink);
+}
+
+.steps p {
+  max-width: 30em;
+  margin-top: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.outputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.outputs li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ink);
+}
+
+.output-body {
+  flex: 1;
+  margin-bottom: var(--space-3);
+  color: var(--ink-soft);
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-9);
+  padding-block: var(--space-5) var(--space-6);
+  border-top: 1px solid var(--ink);
+}
+
+@media (max-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .steps li:nth-child(3n) {
+    border-right: 0;
+  }
+
+  .steps li:nth-child(2n) {
+    border-right: 1px solid var(--ink-soft);
+  }
+
+  .outputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-6);
+  }
+
+  .steps li {
+    border-right: 1px solid var(--ink-soft);
+  }
+
+  .level-guide tbody th {
+    margin-bottom: var(--space-1);
+  }
+
+  .level-guide td {
+    padding-block: 0.15rem;
+  }
+
+  .level-guide tr.is-current {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+  }
+
+  .level-action {
+    margin-top: var(--space-2);
+    text-align: left;
+  }
+}
