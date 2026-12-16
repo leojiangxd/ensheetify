@@ -2,7 +2,7 @@ import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSPro
 import { fetchOrThrow } from '../api'
 import { fileUrl, type Upload } from '../uploads'
 import { engrave, type Engraving } from './engraving'
-import { scoreFollower, type SheetNote } from './follow'
+import { scoreFollower, type Sheet } from './follow'
 import { formatTime, performanceFromMidi, type Performance } from './performance'
 import { PianoPlayback } from './piano'
 import './ScorePlayer.css'
@@ -16,7 +16,9 @@ const USER_SCROLL_PAUSE_MS = 4000
 /** Elements that already do something with the space bar; everywhere else it plays and pauses. */
 const USES_SPACE = 'input:not([type=range]), textarea, select, button, summary, [contenteditable], dialog'
 
-type Score = { state: 'loading' } | { state: 'drawn'; notes: SheetNote[]; pages: string[] } | { state: 'failed' }
+type Score = { state: 'loading' } | { state: 'drawn'; sheet: Sheet; pages: string[] } | { state: 'failed' }
+
+const NOTHING_PLAYING = { noteIds: [], barId: undefined }
 
 /** Verovio's drawing, one SVG per page. Memoized so the position updates on every frame never touch it. */
 const ScorePages = memo(function ScorePages({ pages }: { pages: string[] }) {
@@ -29,6 +31,25 @@ function PlayIcon({ playing }: { playing: boolean }) {
       {playing ? <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" /> : <path d="M4.5 2.2v11.6L13.5 8z" />}
     </svg>
   )
+}
+
+/**
+ * Lays a soft band behind a bar, over both staves, so the eye finds the bar being played at a glance. It goes first in
+ * the bar's line of music, behind everything drawn there, so it can't cover the bar lines either side.
+ */
+function drawBarBand(bar: Element) {
+  // a staff's five lines are the paths directly inside it, top to bottom
+  const lines = bar.querySelectorAll<SVGGraphicsElement>(':scope > .staff > path')
+  const top = lines[0].getBBox()
+  const bottom = lines[lines.length - 1].getBBox()
+  const staffSpace = (lines[4].getBBox().y - top.y) / 4
+  const band = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+  band.classList.add('bar-band')
+  band.dataset.bar = bar.id
+  const box = { x: top.x, y: top.y - 2 * staffSpace, width: top.width, height: bottom.y - top.y + 4 * staffSpace, rx: staffSpace / 2 }
+  for (const [name, value] of Object.entries(box)) band.setAttribute(name, String(value))
+  bar.closest('.system')!.prepend(band)
+  return band
 }
 
 /**
@@ -67,6 +88,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   const transport = useRef<HTMLDivElement>(null)
   const pagesElement = useRef<HTMLDivElement>(null)
   const litNotes = useRef<Element[]>([])
+  const barBand = useRef<SVGRectElement>(null)
   const followedSystem = useRef<Element>(null)
   const lastUserScroll = useRef(0)
   // true from when the player scrolls the page until that scroll ends, so it isn't taken for the reader's own
@@ -94,7 +116,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     let redrawTimer: number | undefined
     const draw = (scoreEngraving: Engraving) => {
       drawnWidth = element.clientWidth
-      setScore({ state: 'drawn', notes: scoreEngraving.notes, pages: scoreEngraving.draw(drawnWidth) })
+      setScore({ state: 'drawn', sheet: scoreEngraving.sheet, pages: scoreEngraving.draw(drawnWidth) })
     }
     const resizeObserver = new ResizeObserver(() => {
       window.clearTimeout(redrawTimer)
@@ -154,26 +176,34 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   }, [playing])
 
   const duration = performance?.duration ?? 0
-  const sheetNotes = score.state === 'drawn' ? score.notes : undefined
+  const sheet = score.state === 'drawn' ? score.sheet : undefined
   const pages = score.state === 'drawn' ? score.pages : undefined
-  const soundingAt = useMemo(() => performance && sheetNotes && scoreFollower(performance, sheetNotes), [performance, sheetNotes])
+  const followAt = useMemo(() => performance && sheet && scoreFollower(performance, sheet), [performance, sheet])
 
-  // `pages` is a dependency because a redraw replaces every note element
+  // `pages` is a dependency because a redraw replaces every note and bar element
   useEffect(() => {
     // nothing is lit before the song starts or once it has finished
-    const ids = soundingAt && (playing || (position > 0 && position < duration)) ? soundingAt(position) : []
-    const notes = ids.flatMap((id) => pagesElement.current?.querySelector(`#${CSS.escape(id)}`) ?? [])
+    const { noteIds, barId } = followAt && (playing || (position > 0 && position < duration)) ? followAt(position) : NOTHING_PLAYING
+    const notes = noteIds.flatMap((id) => pagesElement.current?.querySelector(`#${CSS.escape(id)}`) ?? [])
     for (const note of litNotes.current) if (!notes.includes(note)) note.classList.remove('is-sounding')
     for (const note of notes) note.classList.add('is-sounding')
     litNotes.current = notes
 
-    const system = notes[0]?.closest('.system')
+    // the band only moves when the bar changes, not on every frame
+    let band = barBand.current
+    if (!band?.isConnected || band.dataset.bar !== barId) {
+      band?.remove()
+      const bar = barId ? pagesElement.current?.querySelector(`#${CSS.escape(barId)}`) : null
+      band = barBand.current = bar ? drawBarBand(bar) : null
+    }
+
+    const system = band?.parentElement
     if (!playing || !system || system === followedSystem.current) return
     followedSystem.current = system
     if (Date.now() - lastUserScroll.current > USER_SCROLL_PAUSE_MS && bringIntoView(system, transport.current!)) {
       autoScrolling.current = true
     }
-  }, [soundingAt, position, duration, playing, pages])
+  }, [followAt, position, duration, playing, pages])
 
   async function togglePlay() {
     let current = playback.current

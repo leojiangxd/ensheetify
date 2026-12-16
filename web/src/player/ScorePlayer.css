@@ -167,6 +167,10 @@
   transition-duration: 0s;
 }
 
+.score-page .bar-band {
+  fill: var(--brass-wash);
+}
+
 .score-loading {
   display: grid;
   place-items: center;

@@ -1,9 +1,9 @@
 import { fetchOrThrow } from '../api'
-import { sheetNotesFromTimemap, type SheetNote, type TimemapMoment } from './follow'
+import { sheetFromTimemap, type Sheet, type TimemapMoment } from './follow'
 
 /** A score loaded into Verovio, the engraver that also drew the PDF on the server. */
 export type Engraving = {
-  notes: SheetNote[]
+  sheet: Sheet
   /** The score laid out to fill `width` CSS pixels, one SVG document per page. */
   draw: (width: number) => string[]
   close: () => void
@@ -59,10 +59,10 @@ export async function engrave(url: string, width: number): Promise<Engraving> {
   // The second note of a tie is drawn but not struck again; Verovio's timemap lists it like any other note.
   const tieEndIds = new Set(Array.from(toolkit.getMEI().matchAll(/<tie\b[^>]*\bendid="#([^"]+)"/g), (match) => match[1]))
   // qstamp is always set when renderToTimemap isn't asked for fractions
-  const notes = sheetNotesFromTimemap(toolkit.renderToTimemap() as TimemapMoment[], tieEndIds)
+  const sheet = sheetFromTimemap(toolkit.renderToTimemap({ includeMeasures: true }) as TimemapMoment[], tieEndIds)
   let laidOutWidth = width
   return {
-    notes,
+    sheet,
     draw(newWidth) {
       if (newWidth !== laidOutWidth) {
         toolkit.setOptions(layout(newWidth))
