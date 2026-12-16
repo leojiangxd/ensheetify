@@ -34,12 +34,12 @@ function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
     <div className="row-actions">
       {upload.status === 'ready' && (
         <>
-          <a href={fileUrl(upload, 'pdf')} download className="secondary compact" aria-label={forSong('PDF')}>PDF</a>
-          <a href={fileUrl(upload, 'midi')} download className="secondary compact" aria-label={forSong('MIDI')}>MIDI</a>
+          <a href={fileUrl(upload, 'pdf')} download className="quiet compact row-action-lead" aria-label={forSong('PDF')}>PDF</a>
+          <a href={fileUrl(upload, 'midi')} download className="quiet compact row-action-lead" aria-label={forSong('MIDI')}>MIDI</a>
         </>
       )}
       {upload.status === 'failed' && (
-        <button type="button" className="secondary compact" onClick={() => onRetry(upload)} aria-label={forSong('Try again')}>
+        <button type="button" className="quiet compact row-action-lead" onClick={() => onRetry(upload)} aria-label={forSong('Try again')}>
           Try again
         </button>
       )}

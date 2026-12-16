@@ -80,6 +80,11 @@
   gap: var(--space-1);
 }
 
+.row-action-lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* line a quiet button's text up with the cell edge, as its padding would leave it short */
 .row-actions > .quiet:last-child {
   margin-right: calc(-1 * var(--space-2));
