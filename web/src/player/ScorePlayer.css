@@ -133,6 +133,16 @@
   background: var(--rule-strong);
 }
 
+/* the ring goes round the dot, not the input's 44px hit area */
+.seek-bar:focus-visible {
+  outline: none;
+}
+
+.seek-bar:focus-visible + .seek-dot {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
 /* margin rather than padding, so the element's width is exactly the width the score is laid out for */
 .score-pages {
   margin: clamp(0.75rem, 3vw, 2rem);
