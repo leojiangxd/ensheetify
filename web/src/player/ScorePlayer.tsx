@@ -33,14 +33,19 @@ function PlayIcon({ playing }: { playing: boolean }) {
 
 /**
  * Scrolls the page so the line of music being played sits just under the transport, unless it is already in the
- * upper three quarters of the window, which leaves the next line in view.
+ * upper three quarters of the window, which leaves the next line in view. Returns whether the page is scrolling.
  */
 function bringIntoView(system: Element, transport: HTMLElement) {
   const { top, bottom } = system.getBoundingClientRect()
-  if (top >= transport.getBoundingClientRect().bottom && bottom <= window.innerHeight * 0.75) return
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (top >= transport.getBoundingClientRect().bottom && bottom <= window.innerHeight * 0.75) return false
   // the transport's height, not its bottom: after the scroll it is stuck to the top of the window
-  window.scrollBy({ top: top - transport.offsetHeight - 16, behavior: reducedMotion ? 'instant' : 'smooth' })
+  const wanted = window.scrollY + top - transport.offsetHeight - 16
+  const target = Math.min(Math.max(wanted, 0), document.documentElement.scrollHeight - window.innerHeight)
+  // a scroll that goes nowhere fires no scroll events, and so no scrollend to clear autoScrolling
+  if (Math.abs(target - window.scrollY) < 1) return false
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: target, behavior: reducedMotion ? 'instant' : 'smooth' })
+  return true
 }
 
 /** The song's MIDI played on a sampled piano, with its score drawn in the page and the sounding notes lit. */
@@ -64,6 +69,8 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   const litNotes = useRef<Element[]>([])
   const followedSystem = useRef<Element>(null)
   const lastUserScroll = useRef(0)
+  // true from when the player scrolls the page until that scroll ends, so it isn't taken for the reader's own
+  const autoScrolling = useRef(false)
   const seekBar = useRef<HTMLInputElement>(null)
   // where the seek bar sits and how far its dot travels, in CSS pixels
   const [seekGeometry, setSeekGeometry] = useState({ left: 0, travel: 0, dotSize: 0 })
@@ -112,15 +119,26 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   }, [musicxmlUrl])
 
   useEffect(() => {
-    // dragging the seek bar on a touch screen is not scrolling
-    const noteUserScroll = (event: Event) => {
+    // A wheel or a finger counts even while the player is scrolling; dragging the seek bar on a touch screen doesn't.
+    const noteGesture = (event: Event) => {
       if (!(event.target instanceof HTMLInputElement)) lastUserScroll.current = Date.now()
     }
-    window.addEventListener('wheel', noteUserScroll, { passive: true })
-    window.addEventListener('touchmove', noteUserScroll, { passive: true })
+    // keys, the scrollbar, and anything else that moves the page
+    const noteScroll = () => {
+      if (!autoScrolling.current) lastUserScroll.current = Date.now()
+    }
+    const endAutoScroll = () => {
+      autoScrolling.current = false
+    }
+    window.addEventListener('wheel', noteGesture, { passive: true })
+    window.addEventListener('touchmove', noteGesture, { passive: true })
+    window.addEventListener('scroll', noteScroll, { passive: true })
+    window.addEventListener('scrollend', endAutoScroll)
     return () => {
-      window.removeEventListener('wheel', noteUserScroll)
-      window.removeEventListener('touchmove', noteUserScroll)
+      window.removeEventListener('wheel', noteGesture)
+      window.removeEventListener('touchmove', noteGesture)
+      window.removeEventListener('scroll', noteScroll)
+      window.removeEventListener('scrollend', endAutoScroll)
       playback.current?.close()
       playback.current = null
     }
@@ -152,7 +170,9 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
     const system = notes[0]?.closest('.system')
     if (!playing || !system || system === followedSystem.current) return
     followedSystem.current = system
-    if (Date.now() - lastUserScroll.current > USER_SCROLL_PAUSE_MS) bringIntoView(system, transport.current!)
+    if (Date.now() - lastUserScroll.current > USER_SCROLL_PAUSE_MS && bringIntoView(system, transport.current!)) {
+      autoScrolling.current = true
+    }
   }, [soundingAt, position, duration, playing, pages])
 
   async function togglePlay() {
