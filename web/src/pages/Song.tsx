@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
-import { ComingSoon } from '../components/ComingSoon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
 import { StatusBadge } from '../components/StatusBadge'
 import { LEVELS } from '../content'
+import { ScorePlayer } from '../player/ScorePlayer'
 import {
   MAX_TITLE_LENGTH,
   STATUS,
@@ -20,9 +20,6 @@ import {
   type Upload,
 } from '../uploads'
 import './Song.css'
-
-// Chrome and Firefox read these from the URL: fit the page to the frame's width and hide the page thumbnails.
-const PDF_VIEW = '#view=FitH&navpanes=0'
 
 function FailedPanel({ upload, onRetried }: { upload: Upload; onRetried: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -64,25 +61,12 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
   if (upload.status === 'failed') return <FailedPanel upload={upload} onRetried={onRetried} />
   return (
     <>
-      <div className="player">
-        <div className="downloads" role="group" aria-label="Download">
-          <a href={fileUrl(upload, 'pdf')} download className="primary">PDF</a>
-          <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
-          <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
-        </div>
-        <ComingSoon
-          label="Play"
-          className="secondary play"
-          message="Coming soon: this will play the arrangement and scroll the score along with it."
-        />
+      <div className="downloads" role="group" aria-label="Download">
+        <a href={fileUrl(upload, 'pdf')} download className="primary">PDF</a>
+        <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
+        <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
       </div>
-      <div className="score-frame">
-        <object className="score-pdf" data={fileUrl(upload, 'pdf') + PDF_VIEW} type="application/pdf" aria-label="Sheet music">
-          <p className="notice">
-            Your browser can't show the PDF here. <a href={fileUrl(upload, 'pdf')} download>Download the sheet music</a> instead.
-          </p>
-        </object>
-      </div>
+      <ScorePlayer upload={upload} />
     </>
   )
 }

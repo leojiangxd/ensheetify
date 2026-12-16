@@ -96,39 +96,12 @@
   grid-area: error;
 }
 
-/* Ready: downloads lead, Play follows, then the score as a page on a stand. */
-.player {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
+/* Ready: the downloads lead, then the score with its player. */
 .downloads {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.player .stub-note {
-  flex-basis: 100%;
-  text-align: right;
-}
-
-.score-frame {
-  padding: clamp(0.5rem, 2vw, 1.25rem);
-  border: var(--border);
-  border-radius: var(--radius-sheet);
-  background: var(--paper-deep);
-}
-
-.score-pdf {
-  display: block;
-  width: 100%;
-  height: min(85vh, 72rem);
-  background: var(--field);
+  margin-bottom: var(--space-4);
 }
 
 .waiting-panel {
@@ -187,14 +160,6 @@
 
   .song-actions {
     margin-top: var(--space-1);
-  }
-
-  .player .stub-note {
-    text-align: left;
-  }
-
-  .score-pdf {
-    height: 75svh;
   }
 
   .waiting-panel {

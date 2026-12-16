@@ -20,19 +20,25 @@ function errorMessage(status: number, body: unknown) {
   return status >= 500 ? "Can't reach the server. Try again in a moment." : 'Something went wrong. Try again.'
 }
 
-/** Calls the API under /api. Throws ApiError with a user-facing message on any failure. */
-export async function request<T>(path: string, { method, json, form }: RequestOptions = {}): Promise<T> {
+/** fetch(), but throws ApiError with a user-facing message on any failure. */
+export async function fetchOrThrow(url: string, init?: RequestInit) {
   let response: Response
   try {
-    response = await fetch(`/api${path}`, {
-      method: method ?? (json !== undefined || form ? 'POST' : 'GET'),
-      headers: json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: json !== undefined ? JSON.stringify(json) : form,
-    })
+    response = await fetch(url, init)
   } catch {
     throw new ApiError(0, OFFLINE_MESSAGE)
   }
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, await response.json().catch(() => null)))
+  return response
+}
+
+/** Calls the API under /api. Throws ApiError with a user-facing message on any failure. */
+export async function request<T>(path: string, { method, json, form }: RequestOptions = {}): Promise<T> {
+  const response = await fetchOrThrow(`/api${path}`, {
+    method: method ?? (json !== undefined || form ? 'POST' : 'GET'),
+    headers: json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: json !== undefined ? JSON.stringify(json) : form,
+  })
   return response.status === 204 ? (undefined as T) : response.json()
 }
 
