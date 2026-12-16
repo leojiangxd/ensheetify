@@ -92,6 +92,28 @@ All with `--separate htdemucs --arrange`, against the same pipeline taking the m
 - Melody is still the weakest score (0.25 sung). Next levers: the separation model (4.3) and fitting the quantizer
   to sung melodies (5.5).
 
+## Phase 4.3: a better vocals separation model (2026-12-16)
+
+The same pipeline (`--separate htdemucs --arrange`, `eval.report --songs sung/ real/`, 49 songs) with the Demucs
+vocals stem replaced by MelBand RoFormer's (Kim's vocals checkpoint, SDR 12.6 against htdemucs's 9.9 on MUSDB18),
+run through `audio-separator` 0.49.1. Counts are songs better/worse by more than 0.01.
+
+| vocals stem | melody F1, all | sung | Lieder | cost per song (CPU) |
+|---|---|---|---|---|
+| htdemucs (now) | 0.216 | 0.254 | 0.177 | about 64 s for all stems |
+| MelBand RoFormer | **0.238 (27/4)** | **0.268 (14/1)** | **0.206 (13/3)** | 355-560 s more, vocals only |
+
+- Beats, downbeats, chords and notation move by under 0.005 on average. Onset F1 on the Lieder rises 0.122 to 0.127.
+  Playable bars dip 0.9995 to 0.9987 (one Lieder song).
+- The Lieder gain the most: Demucs leaves piano in their vocals stem, which the melody then follows.
+- The cost is the catch: RoFormer takes 6 to 9 times as long as all of Demucs on CPU, so on a CPU-only worker it would
+  dominate a song's time.
+- Adding `audio-separator` to the project resolves only with TensorFlow kept out (`override-dependencies`), since onnx
+  needs ml-dtypes 0.5 or newer and TensorFlow 2.14 pins 0.2. Nothing imports TensorFlow: basic-pitch runs its ONNX
+  model. Pin basic-pitch at 0.4.0 too, or the resolver drops it to 0.3.0.
+- The checkpoint is tagged MIT on Hugging Face, but its model card and code repo state no licence; confirm with the
+  author before commercial use.
+
 ## Caveats
 
 - Sung pop is Chinese pop from one dataset, and its answer keys are arrangements, so onset F1 and notation are not
