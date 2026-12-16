@@ -108,9 +108,12 @@ run through `audio-separator` 0.49.1. Counts are songs better/worse by more than
 - The Lieder gain the most: Demucs leaves piano in their vocals stem, which the melody then follows.
 - The cost is the catch: RoFormer takes 6 to 9 times as long as all of Demucs on CPU, so on a CPU-only worker it would
   dominate a song's time.
-- Adding `audio-separator` to the project resolves only with TensorFlow kept out (`override-dependencies`), since onnx
+- `audio-separator` resolves only with TensorFlow kept out (`override-dependencies` in `pyproject.toml`), since onnx
   needs ml-dtypes 0.5 or newer and TensorFlow 2.14 pins 0.2. Nothing imports TensorFlow: basic-pitch runs its ONNX
-  model. Pin basic-pitch at 0.4.0 too, or the resolver drops it to 0.3.0.
+  model. basic-pitch is pinned at 0.4.0, or the resolver drops it to 0.3.0.
+- Wired in as `--separate htdemucs_roformer`, with Demucs kept as the default for its speed. Through the real pipeline
+  on pop909-001 it gives bit-identical vocals and the same melody, beat and playable scores as this table's run; chord
+  accuracy differs by 0.004 (0.413 vs 0.409), cause not found. Plain Demucs repeats exactly.
 - The checkpoint is tagged MIT on Hugging Face, but its model card and code repo state no licence; confirm with the
   author before commercial use.
 

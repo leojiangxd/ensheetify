@@ -13,7 +13,7 @@ def main() -> None:
                         help="finest plain note value (16 = sixteenths); triplets etc. are picked per beat")
     parser.add_argument("--no-tuplets", action="store_true", help="only plain divisions: no triplets, quintuplets...")
     parser.add_argument("--separate", choices=SEPARATION_MODELS,
-                        help="split instruments with this Demucs model and transcribe each on its own (drums skipped)")
+                        help="split instruments with this separation model and transcribe each on its own (drums skipped)")
     parser.add_argument("--arrange", action="store_true",
                         help="melody in the right hand, bass and chords in the left, instead of every note heard")
     args = parser.parse_args()

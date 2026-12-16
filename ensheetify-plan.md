@@ -43,7 +43,7 @@ The README's original 5-step roadmap is the backbone; each phase below sits unde
 | 4 Learned arranger | 10 | planned |
 | 5 Scale and speed | 3 quick wins (stage cache, worker), 8 GPU pipeline, 9 scale | started |
 
-Next, in order: 4.3 (separation models; melody is still the weakest score, see `docs/eval-findings.md`), 5.4-5.5, 6, 7. Then Phase 10 before Phases 8-9.
+Next, in order: 5.4-5.5 (melody is still the weakest score, see `docs/eval-findings.md`), 6, 7. Then Phase 10 before Phases 8-9.
 
 Function names, not line numbers: line numbers go stale with every edit.
 
@@ -192,11 +192,11 @@ There is no source separation, no melody, chord or bass extraction, no levels be
 ### Tasks
 
 - [x] **4.1 Add a `separate(wav) -> dict[str, Path]` stage.** *Done as `separate(audio, model) -> list[Path]`, drums left out. Stem audio is not cached; the notes transcribed from each stem are, in the analysis cache, keyed by the Demucs version and model.* Cache stems by (audio hash, separator model and version). Pick the device the way `separate._torch_device` does (CUDA, then MPS, then CPU); beat_this (`_beat_tracker` in `analyze.py`) uses only CUDA or CPU.
-- [ ] **4.2 Candidates:** *htdemucs and htdemucs_6s are wired in, but from the PyPI `demucs>=4.0.1` (the archived repo's release), not the fork. RoFormer not tried yet.*
+- [ ] **4.2 Candidates:** *htdemucs and htdemucs_6s are wired in, but from the PyPI `demucs>=4.0.1` (the archived repo's release), not the fork. MelBand RoFormer's vocals are wired in as `htdemucs_roformer` (Demucs for the other stems); BS-RoFormer and RoFormer's other stems not tried.*
   - htdemucs via the **maintained fork** `adefossez/demucs`. The `facebookresearch/demucs` repo has been archived since January 2025.
   - Mel-Band RoFormer and BS-RoFormer checkpoints via `python-audio-separator`. These are reported better on vocals and "other", and weaker on bass.
   - Check each checkpoint's license before adopting it.
-- [ ] **4.3 Selection.** Run both on the truth set, compare the melody F1 delta (after Phase 5's basic melody path, or with basic-pitch on the vocal stem as a proxy), and listen for leakage. Pick per stem if needed; for example, the bass stem could come from a different model.
+- [x] **4.3 Selection.** *Done for vocals: MelBand RoFormer raises melody F1 0.216 to 0.238 on 49 songs (27 better, 4 worse) but costs 6 to 9 times Demucs's CPU time, so it is an option (`--separate htdemucs_roformer`) and Demucs stays the default until the GPU worker (Phase 8). Numbers in `docs/eval-findings.md`.* Run both on the truth set, compare the melody F1 delta (after Phase 5's basic melody path, or with basic-pitch on the vocal stem as a proxy), and listen for leakage. Pick per stem if needed; for example, the bass stem could come from a different model.
 - [ ] **4.4 Beat input A/B.** beat_this on the full mix vs. drums + bass. Keep the full mix unless the report card improves.
 
 **Acceptance:** stems are produced and cached, the chosen model is justified with numbers in the PR, and melody F1 improves over full-mix transcription.

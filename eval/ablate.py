@@ -60,7 +60,7 @@ def main() -> None:
     parser.add_argument("--songs", nargs="*", help="only songs whose name contains one of these")
     parser.add_argument("--out", type=Path, default=OUT / "ablation.json")
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this Demucs model first")
+    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this separation model first")
     parser.add_argument("--arrange", action="store_true", help="ablate the melody-and-chords arrangement")
     args = parser.parse_args()
     truths = {name: truth for name, truth in all_truths(args.songs) if not isinstance(truth, str)}

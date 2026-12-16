@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ensheet.separate import drop_stem_duplicates, separate
+from ensheet.separate import VOCALS_MODEL, drop_stem_duplicates, separate
 
 # a note is a re-trigger of a still-ringing note (basic-pitch splitting a decaying note) when the same pitch
 # ended at most RETRIGGER_MAX_GAP_SECONDS before it and it is quieter than RETRIGGER_AMPLITUDE_RATIO x that note;
@@ -53,6 +53,8 @@ def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = Non
     cache_key = f"v{ANALYSIS_VERSION}-basic-pitch-{version('basic-pitch')}-beat-this-{version('beat-this')}-{BEAT_CHECKPOINT}"
     if separation:
         cache_key += f"-demucs-{version('demucs')}-{separation}-torchcrepe-{version('torchcrepe')}-{MELODY_MODEL}"
+    if separation == "htdemucs_roformer":
+        cache_key += f"-audio-separator-{version('audio-separator')}-{VOCALS_MODEL}"
     cache_path = cache_dir / hashlib.sha256(wav_path.read_bytes()).hexdigest() / f"{cache_key}.json"
     if cache_path.is_file():
         cached = json.loads(cache_path.read_text())
