@@ -29,20 +29,24 @@ type RowActionsProps = { upload: Upload; onRetry: (upload: Upload) => void; onDe
 
 /** The PDF leads; everything else sits back. Each control names its song for screen readers, as rows repeat them. */
 function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
-  const named = (action: string) => ({ children: action, 'aria-label': `${action}, ${displayName(upload)}` })
+  const forSong = (action: string) => `${action}, ${displayName(upload)}`
   return (
     <div className="row-actions">
       {upload.status === 'ready' && (
         <>
-          <a href={fileUrl(upload, 'pdf')} download className="secondary compact" {...named('PDF')} />
-          <a href={fileUrl(upload, 'midi')} download className="quiet compact" {...named('MIDI')} />
+          <a href={fileUrl(upload, 'pdf')} download className="secondary compact" aria-label={forSong('PDF')}>PDF</a>
+          <a href={fileUrl(upload, 'midi')} download className="quiet compact" aria-label={forSong('MIDI')}>MIDI</a>
         </>
       )}
       {upload.status === 'failed' && (
-        <button type="button" className="secondary compact" onClick={() => onRetry(upload)} {...named('Try again')} />
+        <button type="button" className="secondary compact" onClick={() => onRetry(upload)} aria-label={forSong('Try again')}>
+          Try again
+        </button>
       )}
       {STATUS[upload.status].canDelete && (
-        <button type="button" className="quiet compact danger" onClick={() => onDelete(upload)} {...named('Delete')} />
+        <button type="button" className="quiet compact danger" onClick={() => onDelete(upload)} aria-label={forSong('Delete')}>
+          Delete
+        </button>
       )}
     </div>
   )

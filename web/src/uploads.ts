@@ -90,7 +90,6 @@ export function displayName(upload: Upload) {
 
 export const deleteUpload = (upload: Upload) => request(`/jobs/${upload.id}`, { method: 'DELETE' })
 
-/** Re-queues a failed upload. */
 export const retryUpload = (upload: Upload) => request(`/jobs/${upload.id}/retry`, { method: 'POST' })
 
 /** What a guest picked before being sent to sign up. Kept in memory because a File can't be stored anywhere else. */

@@ -56,7 +56,6 @@ export function Landing() {
 
         <section className="section wrap" id="how" aria-labelledby="how-title">
           <h2 id="how-title">How it works</h2>
-          {/* Set like bars of music: a bar number over each step, barlines between, a final barline at the end. */}
           <ol className="steps">
             {STEPS.map((step) => (
               <li key={step.title}>
