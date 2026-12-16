@@ -1,7 +1,7 @@
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { fetchOrThrow } from '../api'
 import { NewTabLink } from '../components/NewTabLink'
-import { fileUrl, type Upload } from '../uploads'
+import { displayName, fileUrl, type Upload } from '../uploads'
 import { engrave, type Engraving } from './engraving'
 import { scoreFollower, type Sheet } from './follow'
 import { formatTime, performanceFromMidi, type Performance } from './performance'
@@ -75,6 +75,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
   const midiUrl = fileUrl(upload, 'midi')
   const musicxmlUrl = fileUrl(upload, 'musicxml')
   const pdfUrl = fileUrl(upload, 'pdf')
+  const scoreLabel = `Sheet music for ${displayName(upload)}`
   const [performance, setPerformance] = useState<Performance>()
   const [score, setScore] = useState<Score>({ state: 'loading' })
   const [loadingSound, setLoadingSound] = useState(false)
@@ -329,14 +330,22 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
           {error && <p className="error transport-error" role="alert">{error}</p>}
         </div>
         {score.state === 'failed' ? (
-          <object className="score-pdf" data={pdfUrl + PDF_VIEW} type="application/pdf" aria-label="Sheet music">
+          <object className="score-pdf" data={pdfUrl + PDF_VIEW} type="application/pdf" aria-label={scoreLabel}>
             <p className="notice">
               Your browser can't show the PDF here. <a href={pdfUrl} download>Download the sheet music</a> instead.
             </p>
           </object>
         ) : (
-          <div ref={pagesElement} className="score-pages" role="img" aria-label="Sheet music" aria-busy={!pages}>
-            {pages ? <ScorePages pages={pages} /> : <p className="score-loading">Loading...</p>}
+          // an image role would hide the PDF link from screen readers, so the score takes it only once it is drawn
+          <div ref={pagesElement} className="score-pages" role={pages ? 'img' : undefined} aria-label={pages ? scoreLabel : undefined}>
+            {pages ? (
+              <ScorePages pages={pages} />
+            ) : (
+              <div className="score-loading">
+                <p>Loading...</p>
+                <NewTabLink href={pdfUrl}>Open the PDF</NewTabLink>
+              </div>
+            )}
           </div>
         )}
       </div>
