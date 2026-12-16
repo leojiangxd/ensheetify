@@ -67,7 +67,7 @@ export function GrandStaff({ level, waiting = false }: { level: number; waiting?
       </g>
       <text className="clef" x={30} y={TREBLE_BOTTOM + 2}>{TREBLE_CLEF}</text>
       <text className="clef clef-bass" x={30} y={BASS_BOTTOM - 5}>{BASS_CLEF}</text>
-      <g key={level}>
+      <g>
         {notesPerBeat.map((count, beat) => (
           <g key={beat}>
             <Chord x={110 + beat * 56} bottom={TREBLE_BOTTOM} count={count} beat={beat} melody />
