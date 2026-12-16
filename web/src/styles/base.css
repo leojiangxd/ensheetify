@@ -85,11 +85,6 @@ a:hover {
   outline-offset: 2px;
 }
 
-time,
-.numeric {
-  font-variant-numeric: tabular-nums;
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;

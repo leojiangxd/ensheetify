@@ -414,3 +414,14 @@
   gap: var(--space-3);
   margin-top: var(--space-6);
 }
+
+.dialog-message {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.dialog-error {
+  margin-top: var(--space-4);
+}

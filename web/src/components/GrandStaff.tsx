@@ -1,4 +1,7 @@
-// A grand staff is the two five-line staves of piano music: treble (right hand) above bass (left hand).
+import type { CSSProperties } from 'react'
+import './GrandStaff.css'
+
+// A grand staff is the two five-line staves of piano music: treble (right hand) above bass (left hand), joined by a brace.
 // This one shows one bar whose chords grow with the level: level n plays up to n notes per hand at once.
 const LINE_GAP = 10
 const TREBLE_BOTTOM = 70
@@ -7,6 +10,10 @@ const STAFF_LEFT = 24
 const STAFF_RIGHT = 316
 const TREBLE_CLEF = '\u{1D11E}'
 const BASS_CLEF = '\u{1D122}'
+// Drawn rather than taken from Noto Music so it spans both staves exactly: two tapered strokes meeting at a point.
+const BRACE_PATH =
+  'M19 28C12.5 31 12.5 38 12.5 48L12.5 76C12.5 84 11 88 8 90C11 92 12.5 96 12.5 104L12.5 132C12.5 142 12.5 149 19 152' +
+  'C15 148 15.5 142 15.5 132L15.5 104C15.5 96 13 92 8 90C13 88 15.5 84 15.5 76L15.5 48C15.5 38 15 32 19 28Z'
 
 function staffLines(bottom: number) {
   return [0, 1, 2, 3, 4].map((line) => (
@@ -14,26 +21,44 @@ function staffLines(bottom: number) {
   ))
 }
 
+type ChordProps = { x: number; bottom: number; count: number; beat: number; melody?: boolean }
+
 // Noteheads on consecutive lines from the bottom line up (each a third apart, the usual way chords are stacked),
 // with the stem on the right. In the right hand the top note is the melody, so it gets highlighted.
-function Chord({ x, bottom, count, melody = false }: { x: number; bottom: number; count: number; melody?: boolean }) {
-  const noteYs = Array.from({ length: count }, (_, i) => bottom - i * LINE_GAP)
+function Chord({ x, bottom, count, beat, melody = false }: ChordProps) {
+  const noteYs = Array.from({ length: count }, (_, index) => bottom - index * LINE_GAP)
   const topNoteY = noteYs[noteYs.length - 1]
   return (
     <g className="chord">
-      {noteYs.map((y, i) => (
-        <ellipse key={i} className={melody && i === count - 1 ? 'notehead melody' : 'notehead'} cx={x} cy={y} rx={6.4} ry={4.4} transform={`rotate(-20 ${x} ${y})`} style={{ animationDelay: `${i * 40}ms` }} />
+      {noteYs.map((y, index) => (
+        <ellipse
+          key={index}
+          className={melody && index === count - 1 ? 'notehead melody' : 'notehead'}
+          cx={x}
+          cy={y}
+          rx={6.4}
+          ry={4.4}
+          transform={`rotate(-20 ${x} ${y})`}
+          style={{ '--beat': beat, '--note': index } as CSSProperties}
+        />
       ))}
       <line className="stem" x1={x + 5.8} x2={x + 5.8} y1={bottom - 1.5} y2={topNoteY - 32} />
     </g>
   )
 }
 
-export function GrandStaff({ level }: { level: number }) {
+/** `waiting` turns the bar into a slow, looping engraving shown while a song is arranged; it is then decorative. */
+export function GrandStaff({ level, waiting = false }: { level: number; waiting?: boolean }) {
   // One bar with four beats; the chord on each beat varies a little so it reads as music, never exceeding `level`.
   const notesPerBeat = [level, Math.max(1, level - 1), level, Math.max(1, level - 2)]
+  const label = `Example bar at level ${level}: up to ${level} ${level === 1 ? 'note' : 'notes'} per hand`
   return (
-    <svg className="grand-staff" viewBox="0 0 340 180" role="img" aria-label={`Example bar at level ${level}: up to ${level} ${level === 1 ? 'note' : 'notes'} per hand`}>
+    <svg
+      className={waiting ? 'grand-staff is-waiting' : 'grand-staff'}
+      viewBox="0 0 340 180"
+      {...(waiting ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
+    >
+      <path className="brace" d={BRACE_PATH} />
       <g className="lines">
         {staffLines(TREBLE_BOTTOM)}
         {staffLines(BASS_BOTTOM)}
@@ -43,10 +68,10 @@ export function GrandStaff({ level }: { level: number }) {
       <text className="clef" x={30} y={TREBLE_BOTTOM + 2}>{TREBLE_CLEF}</text>
       <text className="clef clef-bass" x={30} y={BASS_BOTTOM - 5}>{BASS_CLEF}</text>
       <g key={level}>
-        {notesPerBeat.map((count, i) => (
-          <g key={i}>
-            <Chord x={110 + i * 56} bottom={TREBLE_BOTTOM} count={count} melody />
-            <Chord x={110 + i * 56} bottom={BASS_BOTTOM} count={count} />
+        {notesPerBeat.map((count, beat) => (
+          <g key={beat}>
+            <Chord x={110 + beat * 56} bottom={TREBLE_BOTTOM} count={count} beat={beat} melody />
+            <Chord x={110 + beat * 56} bottom={BASS_BOTTOM} count={count} beat={beat} />
           </g>
         ))}
       </g>
