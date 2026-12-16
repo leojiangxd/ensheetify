@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ensheet.separate import VOCALS_MODEL, drop_stem_duplicates, separate
+from ensheet.separate import VOCALS_MODEL, heard_notes, separate
 
 # a note is a re-trigger of a still-ringing note (basic-pitch splitting a decaying note) when the same pitch
 # ended at most RETRIGGER_MAX_GAP_SECONDS before it and it is quieter than RETRIGGER_AMPLITUDE_RATIO x that note;
@@ -60,7 +60,7 @@ def cached_analyze(wav_path: Path, cache_dir: Path, separation: str | None = Non
         cached = json.loads(cache_path.read_text())
         stems = {name: [tuple(note_event) for note_event in notes] for name, notes in cached["stems"].items()}
         melody = None if cached["melody"] is None else [tuple(note_event) for note_event in cached["melody"]]
-        return Analysis(drop_stem_duplicates(list(stems.values())), np.array(cached["beats"]),
+        return Analysis(heard_notes(stems) if separation else next(iter(stems.values())), np.array(cached["beats"]),
                         np.array(cached["downbeats"]), stems, melody)
     analysis = analyze(wav_path, separation=separation, source_path=source_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +82,7 @@ def analyze(wav_path: Path, notes=None, beats=None, downbeats=None, separation: 
     if notes is None:
         stem_paths = separate(source_path or wav_path, separation) if separation else [wav_path]
         stems = {path.stem: merge_retriggers(transcribe(path)) for path in stem_paths}
-        notes = drop_stem_duplicates(list(stems.values()))
+        notes = heard_notes(stems) if separation else stems[wav_path.stem]
         vocals_path = next((path for path in stem_paths if path.stem == "vocals"), None)
         if separation and vocals_path:
             frame_times, pitches_midi = track_vocal_pitch(vocals_path)

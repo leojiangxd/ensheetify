@@ -117,6 +117,22 @@ run through `audio-separator` 0.49.1. Counts are songs better/worse by more than
 - The checkpoint is tagged MIT on Hugging Face, but its model card and code repo state no licence; confirm with the
   author before commercial use.
 
+## Leaked notes in the accompaniment stems (2026-12-16)
+
+`band/Synthetic_Shuffle` failed its onset F1 floor with both Demucs models (0.494 and 0.492 against 0.50): the stem
+holding the accompaniment ("other" for htdemucs, "guitar" for htdemucs_6s) picked up quiet copies of the other
+instruments, and basic-pitch transcribed them (640 notes in "other" against 480 true in the whole song).
+
+- On all 5 rendered songs, those wrong notes are quieter than the right ones: median amplitude 0.37-0.45 against
+  0.55-0.67. The bass stem's wrong notes are as loud as its right ones.
+- Dropping accompaniment-stem notes below 0.40 from the transcription of every note heard (`separate.heard_notes`)
+  raised onset F1 on all 10 song and model pairs: Shuffle 0.494 to 0.542 and 0.492 to 0.519, the Bach prelude 0.748
+  to 0.800. Beat F and notation unchanged. Cuts from 0.35 to 0.42 all improved every pair; 0.40 sits mid-range.
+- Dropping them from the arranger's stems as well cost chord accuracy on 31 of the 49 real and sung songs (0.426 to
+  0.410): the quiet notes also carry harmony. So the arranger keeps them.
+- As shipped, on the 49 songs with `--arrange`: chords, melody and beats unchanged; notation 0.449 to 0.445, 4 Lieder
+  worse by 0.015-0.03, because beat alignment reads the filtered notes (3 of the 4 track beats better).
+
 ## Caveats
 
 - Sung pop is Chinese pop from one dataset, and its answer keys are arrangements, so onset F1 and notation are not

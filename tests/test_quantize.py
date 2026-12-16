@@ -9,7 +9,7 @@ from music21 import meter, stream, tempo
 from ensheet.arrange import arrange_for_piano
 from ensheet.analyze import drop_double_beats, merge_retriggers
 from ensheet.render import align_beats, extend_beats_back, infer_meter, quantize, write_tempo_map
-from ensheet.separate import drop_stem_duplicates
+from ensheet.separate import drop_stem_duplicates, heard_notes
 
 STEADY_60_BPM = np.arange(0.0, 20.0)  # 1 second = 1 beat
 
@@ -95,6 +95,14 @@ def test_merge_retriggers():
     assert merge_retriggers(notes) == [
         (0.0, 2.4, 60, 0.8), (0.5, 1.0, 64, 0.7), (3.0, 3.5, 60, 0.4), (3.5, 4.0, 60, 0.4),
     ]
+
+
+def test_heard_notes_drop_quiet_notes_only_from_accompaniment_stems():
+    def quiet(start):
+        return (start, start + 0.5, 60, 0.3)
+    loud = (4.0, 5.0, 62, 0.6)
+    heard = heard_notes({"other": [quiet(0.0), loud], "guitar": [quiet(1.0)], "bass": [quiet(2.0)], "vocals": [quiet(3.0)]})
+    assert heard == [quiet(2.0), quiet(3.0), loud]
 
 
 def test_drop_stem_duplicates():
