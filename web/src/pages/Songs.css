@@ -91,6 +91,10 @@
 }
 
 @media (max-width: 40rem) {
+  .songs .data-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
   .songs .data-table tr {
     display: flex;
     flex-wrap: wrap;
