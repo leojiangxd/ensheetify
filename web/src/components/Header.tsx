@@ -37,7 +37,10 @@ export function Header() {
       <div className="header-end">
         {user && (
           <>
-            <NavLink to="/songs" end className="header-link">My songs</NavLink>
+            {/* a song's own page sits inside My songs: the link is current there too, as the section rather than the page */}
+            <NavLink to="/songs" className="header-link" aria-current={pathname === '/songs' ? 'page' : 'true'}>
+              My songs
+            </NavLink>
             <button type="button" className="quiet compact" onClick={handleLogOut}>Log out</button>
           </>
         )}
