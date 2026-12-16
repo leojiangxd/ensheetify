@@ -55,50 +55,34 @@
   white-space: nowrap;
 }
 
-/* Bars of music: a staff's top and bottom lines, barlines between steps, and a bar number above each. */
+/* The 1px gap over an ink background draws every cell border once, whatever the column count. */
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  row-gap: var(--space-7);
+  gap: 1px;
   margin-top: var(--space-7);
   padding: 0;
+  border: 1px solid var(--ink-soft);
+  background: var(--ink-soft);
   list-style: none;
-  counter-reset: bar;
+  counter-reset: step;
 }
 
 .steps li {
-  position: relative;
   padding: var(--space-5) var(--space-5) var(--space-6);
-  border-block: 1px solid var(--ink-soft);
-  border-left: 1px solid var(--ink-soft);
-  counter-increment: bar;
-}
-
-.steps li:nth-child(3n) {
-  border-right: 1px solid var(--ink-soft);
+  background: var(--paper);
+  counter-increment: step;
 }
 
 .steps li::before {
-  content: counter(bar);
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  padding-bottom: 0.2rem;
+  content: counter(step);
+  display: block;
+  margin-bottom: var(--space-2);
   color: var(--brass-text);
   font-family: var(--serif);
   font-size: var(--step--1);
   font-style: italic;
   font-weight: 600;
-}
-
-/* The final barline that ends a piece: a thin line, then a thick one. */
-.steps li:last-child::after {
-  content: '';
-  position: absolute;
-  inset: -1px -1px -1px auto;
-  width: 7px;
-  border-left: 1px solid var(--ink);
-  border-right: 4px solid var(--ink);
 }
 
 .steps p {
@@ -151,14 +135,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .steps li:nth-child(3n) {
-    border-right: 0;
-  }
-
-  .steps li:nth-child(2n) {
-    border-right: 1px solid var(--ink-soft);
-  }
-
   .outputs {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -167,11 +143,6 @@
 @media (max-width: 40rem) {
   .steps {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-6);
-  }
-
-  .steps li {
-    border-right: 1px solid var(--ink-soft);
   }
 
   .level-guide tbody th {
