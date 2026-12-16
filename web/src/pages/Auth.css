@@ -1,0 +1,76 @@
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+  min-height: calc(100svh - 6rem);
+  padding-block: var(--space-6) var(--space-8);
+}
+
+.auth h1 {
+  font-size: clamp(var(--step-3), 1.5rem + 2vw, 3.25rem);
+  line-height: 1.08;
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.password-row {
+  position: relative;
+}
+
+.password-row .text-input {
+  padding-right: 4.5rem;
+}
+
+/* A full-height target inside the field, at least 24px by 24px as WCAG 2.5.8 asks. */
+.password-toggle {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  min-width: 3.75rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-control) - 1px);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  background: var(--paper-deep);
+}
+
+.forgot {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  font-size: var(--step--1);
+}
+
+.forgot .stub-note {
+  text-align: right;
+}
+
+@media (max-width: 52rem) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    min-height: 0;
+    padding-top: var(--space-4);
+  }
+
+  .auth h1 {
+    font-size: var(--step-2);
+  }
+
+  .auth .lede {
+    margin-top: var(--space-2);
+    font-size: var(--step-0);
+  }
+}

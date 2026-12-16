@@ -14,3 +14,13 @@ export function validate(mode: Mode, name: string, email: string, password: stri
   else if (mode === 'register' && password.length < MIN_PASSWORD_LENGTH) errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`
   return errors
 }
+
+/** Router state the log in and sign up pages read to send the player back to where they started. */
+export type AuthState = { returnTo: string }
+
+/** Where to go after logging in: the page that sent the player here, when it is one of ours, else My songs. */
+export function returnPath(state: unknown) {
+  const returnTo = (state as Partial<AuthState> | null)?.returnTo
+  // "//host" and "/\host" are protocol-relative to a browser and would leave the site
+  return typeof returnTo === 'string' && /^\/(?![/\\])/.test(returnTo) ? returnTo : '/songs'
+}

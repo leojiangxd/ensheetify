@@ -1,0 +1,189 @@
+.song {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-5) var(--space-8);
+}
+
+.back {
+  align-self: flex-start;
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.back:hover {
+  color: var(--ink);
+}
+
+.song > h1 {
+  margin-top: var(--space-4);
+}
+
+/* Title and actions on one line, details under them; the actions stay put however long the title runs. */
+.song-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title actions'
+    'meta meta'
+    'error error';
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+  margin-block: var(--space-4) var(--space-6);
+}
+
+/* The heading and the rename field share one box (type, padding, border), so renaming moves nothing. */
+.song-title {
+  grid-area: title;
+  margin: 0 calc(-0.5rem - 1px);
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--step-3);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.rename-field {
+  display: block;
+  min-width: 0;
+  border-color: var(--rule-strong);
+  background: var(--field);
+  resize: none;
+  field-sizing: content;
+}
+
+.rename-field:focus-visible {
+  border-color: var(--ink);
+  outline-offset: 1px;
+}
+
+.rename-field[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.song-actions {
+  grid-area: actions;
+  display: flex;
+  gap: var(--space-1);
+  margin-top: 0.45rem;
+}
+
+/* Rename and Save lead the pair in ink, as the row actions do on My songs; Cancel and Delete stay quiet grey. */
+.song-action-lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* line the last button's text up with the column edge, as its padding would leave it short */
+.song-actions > :last-child {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.song-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  font-size: var(--step--1);
+}
+
+.song-meta div {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.song-meta dt {
+  color: var(--ink-soft);
+}
+
+.song-head-error {
+  grid-area: error;
+}
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.waiting-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 26rem);
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4) var(--space-7);
+}
+
+.waiting-panel p {
+  max-width: 30ch;
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.4;
+}
+
+.failed-panel,
+.not-found {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.failed-panel .error {
+  flex-basis: 100%;
+}
+
+.not-found {
+  margin-top: var(--space-5);
+}
+
+.song > .notice {
+  margin-top: var(--space-5);
+}
+
+.song-head + .notice {
+  margin-top: 0;
+}
+
+@media (max-width: 40rem) {
+  .song-head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'title'
+      'meta'
+      'actions'
+      'error';
+  }
+
+  .song-title {
+    font-size: var(--step-2);
+  }
+
+  .song-actions {
+    margin-top: var(--space-1);
+    margin-left: calc(-1 * var(--space-2));
+  }
+
+  .song-actions > :last-child {
+    margin-right: 0;
+  }
+
+  .waiting-panel {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .waiting-panel .grand-staff {
+    max-width: 18rem;
+  }
+}

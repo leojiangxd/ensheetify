@@ -10,29 +10,57 @@ export class ApiError extends Error {
 
 type RequestOptions = { method?: string; json?: unknown; form?: FormData }
 
-/** Calls the API under /api. Throws ApiError with a user-facing message on any failure. */
-export async function request<T>(path: string, { method, json, form }: RequestOptions = {}): Promise<T> {
+const OFFLINE_MESSAGE = "Can't reach the server. Check your connection and try again."
+
+/** The user-facing message for a failed response, from FastAPI's `detail` when it has one. */
+function errorMessage(status: number, body: unknown) {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg as string
+  return status >= 500 ? "Can't reach the server. Try again in a moment." : 'Something went wrong. Try again.'
+}
+
+/** fetch(), but throws ApiError with a user-facing message on any failure. */
+export async function fetchOrThrow(url: string, init?: RequestInit) {
   let response: Response
   try {
-    response = await fetch(`/api${path}`, {
-      method: method ?? (json !== undefined || form ? 'POST' : 'GET'),
-      headers: json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: json !== undefined ? JSON.stringify(json) : form,
-    })
+    response = await fetch(url, init)
   } catch {
-    throw new ApiError(0, "Can't reach the server. Check your connection and try again.")
+    throw new ApiError(0, OFFLINE_MESSAGE)
   }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    const detail = body?.detail
-    const message =
-      typeof detail === 'string' ? detail
-        : Array.isArray(detail) && typeof detail[0]?.msg === 'string' ? detail[0].msg
-          : response.status >= 500 ? "Can't reach the server. Try again in a moment."
-            : 'Something went wrong. Try again.'
-    throw new ApiError(response.status, message)
-  }
+  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, await response.json().catch(() => null)))
+  return response
+}
+
+/** Calls the API under /api. Throws ApiError with a user-facing message on any failure. */
+export async function request<T>(path: string, { method, json, form }: RequestOptions = {}): Promise<T> {
+  const response = await fetchOrThrow(`/api${path}`, {
+    method: method ?? (json !== undefined || form ? 'POST' : 'GET'),
+    headers: json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: json !== undefined ? JSON.stringify(json) : form,
+  })
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+/**
+ * POSTs a form and reports how much of it was sent, as a fraction from 0 to 1.
+ * Uses XMLHttpRequest because fetch can't report upload progress.
+ */
+export function postWithProgress<T>(path: string, form: FormData, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `/api${path}`)
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total)
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T)
+      else reject(new ApiError(xhr.status, errorMessage(xhr.status, xhr.response)))
+    }
+    xhr.onerror = () => reject(new ApiError(0, OFFLINE_MESSAGE))
+    xhr.send(form)
+  })
 }
 
 const POLL_INTERVAL_MS = 3000

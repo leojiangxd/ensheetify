@@ -1,9 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { request } from '../api'
-import { MIN_PASSWORD_LENGTH, validate, type FieldErrors, type Mode } from '../auth'
+import { MIN_PASSWORD_LENGTH, returnPath, validate, type FieldErrors, type Mode } from '../auth'
+import { ComingSoon } from '../components/ComingSoon'
 import { Header } from '../components/Header'
 import { useSession, type User } from '../session'
+import './Auth.css'
 
 const PAGE_TEXT = {
   login: { title: 'Welcome back', lede: 'Log in to pick up where you left off.', submit: 'Log in', busy: 'Logging in...' },
@@ -23,10 +25,12 @@ export function Auth({ mode }: { mode: Mode }) {
   const idPrefix = useId()
   const text = PAGE_TEXT[mode]
   const navigate = useNavigate()
+  // carries where a guest started, so switching between log in and sign up keeps it
+  const { state: returnState } = useLocation()
   const { setUser } = useSession()
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     const foundErrors = validate(mode, name, email, password)
     setValidation({ mode, errors: foundErrors })
     setServerError(null)
@@ -36,7 +40,7 @@ export function Auth({ mode }: { mode: Mode }) {
     try {
       const body = mode === 'login' ? { email, password } : { name, email, password }
       setUser(await request<User>(`/auth/${mode}`, { json: body }))
-      navigate('/songs')
+      navigate(returnPath(returnState))
     } catch (error) {
       setServerError({ mode, message: (error as Error).message })
     } finally {
@@ -66,51 +70,53 @@ export function Auth({ mode }: { mode: Mode }) {
           <p className="lede">{text.lede}</p>
         </div>
 
-        <form className="submit auth-form" onSubmit={submit} noValidate>
-          <nav className="tabs" aria-label="Account">
-            <Link to="/login" aria-current={mode === 'login' ? 'page' : undefined}>Log in</Link>
-            <Link to="/register" aria-current={mode === 'register' ? 'page' : undefined}>Sign up</Link>
+        <form className="auth-form sheet" onSubmit={submit} noValidate>
+          <nav className="segmented tabs" aria-label="Account">
+            <Link to="/login" state={returnState} className="segment" aria-current={mode === 'login' ? 'page' : undefined}>Log in</Link>
+            <Link to="/register" state={returnState} className="segment" aria-current={mode === 'register' ? 'page' : undefined}>Sign up</Link>
           </nav>
 
           {mode === 'register' && (
-            <>
+            <div className="field">
               <label className="field-label" htmlFor={`${idPrefix}-name`}>Name</label>
-              <input {...fieldProps('name')} className="text-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+              <input {...fieldProps('name')} className="text-input" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
               {fieldError('name')}
-            </>
+            </div>
           )}
 
-          <label className="field-label" htmlFor={`${idPrefix}-email`}>Email</label>
-          <input {...fieldProps('email')} className="text-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          {fieldError('email')}
+          <div className="field">
+            <label className="field-label" htmlFor={`${idPrefix}-email`}>Email</label>
+            <input {...fieldProps('email')} className="text-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            {fieldError('email')}
+          </div>
 
-          <div className="label-row">
+          <div className="field">
             <label className="field-label" htmlFor={`${idPrefix}-password`}>Password</label>
-            {mode === 'login' && (
-              <button
-                type="button"
-                className="link-button small"
-                onClick={() => alert(`Coming soon: this will email ${email.trim() || 'you'} a link to reset your password.`)}
-              >
-                Forgot password?
+            <div className="password-row">
+              <input
+                {...fieldProps('password')}
+                className="text-input"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button type="button" className="password-toggle" aria-pressed={showPassword} onClick={() => setShowPassword((shown) => !shown)}>
+                {showPassword ? 'Hide' : 'Show'}
               </button>
+            </div>
+            {fieldError('password') ||
+              (mode === 'register' && <p className="hint" id={`${idPrefix}-password-hint`}>At least {MIN_PASSWORD_LENGTH} characters.</p>)}
+            {mode === 'login' && (
+              <div className="forgot">
+                <ComingSoon
+                  label="Forgot password?"
+                  className="link-button"
+                  message={`Coming soon: this will email ${email.trim() || 'you'} a link to reset your password.`}
+                />
+              </div>
             )}
           </div>
-          <div className="password-row">
-            <input
-              {...fieldProps('password')}
-              className="text-input"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button type="button" className="link-button small" aria-pressed={showPassword} onClick={() => setShowPassword((shown) => !shown)}>
-              {showPassword ? 'Hide' : 'Show'}
-            </button>
-          </div>
-          {fieldError('password') ||
-            (mode === 'register' && <p className="hint" id={`${idPrefix}-password-hint`}>At least {MIN_PASSWORD_LENGTH} characters.</p>)}
 
           {serverError?.mode === mode && <p className="error" role="alert">{serverError.message}</p>}
           <button type="submit" className="primary" disabled={busy}>{busy ? text.busy : text.submit}</button>

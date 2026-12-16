@@ -1,0 +1,158 @@
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-7) clamp(2rem, 5vw, 5rem);
+  padding-block: var(--space-4) var(--space-6);
+  scroll-margin-top: var(--space-4);
+}
+
+.hero h1 {
+  max-width: 13em;
+  font-size: var(--step-display);
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+}
+
+.hero .lede {
+  max-width: 32em;
+}
+
+.section {
+  padding-top: var(--space-8);
+}
+
+.section:last-child {
+  padding-bottom: var(--space-9);
+}
+
+.section h2 {
+  max-width: 24em;
+  margin-bottom: var(--space-6);
+}
+
+/* the larger serif numeral would otherwise sit each row's text lower than its neighbours */
+.level-guide :is(th, td) {
+  vertical-align: baseline;
+}
+
+.level-guide .level-number {
+  display: inline-block;
+  width: 1.5em;
+  font-size: var(--step-1);
+}
+
+.level-guide tbody th {
+  white-space: nowrap;
+}
+
+.level-guide tr.is-current {
+  background: var(--brass-wash);
+}
+
+.level-guide tr.is-current .level-number {
+  color: var(--brass-text);
+}
+
+.level-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The 1px gap over an ink background draws every cell border once, whatever the column count. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: var(--space-7);
+  padding: 0;
+  border: 1px solid var(--ink-soft);
+  background: var(--ink-soft);
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  padding: var(--space-5) var(--space-5) var(--space-6);
+  background: var(--paper);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--brass-text);
+  font-family: var(--serif);
+  font-size: var(--step--1);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.steps p {
+  max-width: 30em;
+  margin-top: var(--space-2);
+  color: var(--ink-soft);
+}
+
+.outputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+/* Each item shares the list's rows (title, body, button, note), so the buttons stay level when one note opens. */
+.outputs li {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  justify-items: start;
+  row-gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ink);
+}
+
+.output-body {
+  margin-bottom: var(--space-3);
+  color: var(--ink-soft);
+}
+
+@media (max-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .outputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .level-guide tbody th {
+    margin-bottom: var(--space-1);
+  }
+
+  .level-guide td {
+    padding-block: 0.15rem;
+  }
+
+  .level-guide tr.is-current {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+  }
+
+  .level-action {
+    margin-top: var(--space-2);
+    text-align: left;
+  }
+}

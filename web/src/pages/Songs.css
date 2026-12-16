@@ -1,0 +1,119 @@
+.songs {
+  padding-block: var(--space-6) var(--space-8);
+}
+
+.songs-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.songs-head h1:focus {
+  outline: none;
+}
+
+.chevron {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate var(--duration) var(--ease-out);
+}
+
+[aria-expanded='true'] > .chevron {
+  rotate: 180deg;
+}
+
+.new-song {
+  margin-bottom: var(--space-7);
+}
+
+.songs > .notice {
+  margin-bottom: var(--space-5);
+}
+
+/* width: 100% with max-width: 0 lets the name take the leftover width and clamp instead of pushing columns out */
+.song-name {
+  width: 100%;
+  max-width: 0;
+}
+
+.song-name a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  text-decoration-color: var(--rule-strong);
+}
+
+.song-name a:hover {
+  text-decoration-color: currentColor;
+}
+
+.song-level,
+.songs .data-table time {
+  white-space: nowrap;
+}
+
+.row-actions-cell {
+  width: 1%;
+}
+
+/* the actions sit flush right so Delete keeps one column, and the heading follows them */
+.songs .data-table thead th:last-child {
+  text-align: right;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.row-action-lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* line a quiet button's text up with the cell edge, as its padding would leave it short */
+.row-actions > .quiet:last-child {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+@media (max-width: 40rem) {
+  .songs .data-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .songs .data-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .song-name,
+  .song-status,
+  .row-actions-cell {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .row-actions {
+    justify-content: flex-start;
+  }
+
+  .row-actions > .quiet:first-child {
+    margin-left: calc(-1 * var(--space-2));
+  }
+}

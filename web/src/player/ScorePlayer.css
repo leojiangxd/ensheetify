@@ -1,0 +1,234 @@
+/* The score is one sheet on the page; the transport is its top edge and stays in view while the music scrolls. */
+.score-sheet {
+  border: var(--border);
+  border-radius: var(--radius-sheet);
+  background: var(--surface);
+  box-shadow: var(--shadow-sheet);
+}
+
+.transport {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'play elapsed seek total';
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) clamp(0.75rem, 3vw, 2rem);
+  border-bottom: var(--border);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--surface);
+}
+
+.play-button {
+  grid-area: play;
+  min-width: 7.5rem;
+  margin-right: var(--space-2);
+}
+
+.play-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: currentColor;
+}
+
+.transport-time {
+  min-width: 2.75rem;
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.elapsed {
+  grid-area: elapsed;
+}
+
+.total {
+  grid-area: total;
+}
+
+/* spans a row of its own, which exists only while there is an error */
+.transport-error {
+  grid-column: 1 / -1;
+}
+
+/* The track fills with brass up to the dot (--progress, set inline). The input keeps a 44px tall hit area. */
+.seek {
+  --dot-size: 14px;
+  grid-area: seek;
+  position: relative;
+  display: grid;
+  align-items: center;
+}
+
+.seek-bar {
+  --track-height: 4px;
+  width: 100%;
+  height: var(--control-height);
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.seek-bar:disabled {
+  cursor: default;
+}
+
+.seek-bar::-webkit-slider-runnable-track {
+  height: var(--track-height);
+  border-radius: var(--track-height);
+  background: linear-gradient(to right, var(--brass) var(--progress), var(--rule) var(--progress));
+}
+
+.seek-bar::-moz-range-track {
+  height: var(--track-height);
+  border-radius: var(--track-height);
+  background: var(--rule);
+}
+
+.seek-bar::-moz-range-progress {
+  height: var(--track-height);
+  border-radius: var(--track-height);
+  background: var(--brass);
+}
+
+/* The native thumb stays for dragging, at the dot's size, but invisible; .seek-dot is what shows. */
+.seek-bar::-webkit-slider-thumb {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  margin-top: calc((var(--track-height) - var(--dot-size)) / 2);
+  border: 0;
+  background: transparent;
+  appearance: none;
+}
+
+.seek-bar::-moz-range-thumb {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border: 0;
+  background: transparent;
+}
+
+.seek-dot {
+  position: absolute;
+  top: calc(50% - var(--dot-size) / 2);
+  left: 0;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--ink);
+  pointer-events: none;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+
+.seek-bar:hover:not(:disabled) + .seek-dot,
+.seek-bar:active + .seek-dot {
+  scale: 1.15;
+}
+
+.seek-bar:disabled + .seek-dot {
+  background: var(--rule-strong);
+}
+
+/* the ring goes round the dot, not the input's 44px hit area */
+.seek-bar:focus-visible {
+  outline: none;
+}
+
+.seek-bar:focus-visible + .seek-dot {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+/* margin rather than padding, so the element's width is exactly the width the score is laid out for */
+.score-pages {
+  margin: clamp(0.75rem, 3vw, 2rem);
+}
+
+.score-page svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--ink);
+  fill: currentColor;
+}
+
+/* A note lights brass and a touch heavier the moment it sounds, then fades back like a released key. */
+.score-page .note {
+  transition: color 400ms var(--ease-out);
+}
+
+.score-page .note.is-sounding {
+  color: var(--brass);
+  stroke-width: 40px;
+  transition-duration: 0s;
+}
+
+.score-page .bar-band {
+  fill: var(--brass-wash);
+}
+
+.score-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  min-height: min(60vh, 32rem);
+  color: var(--ink-soft);
+}
+
+.score-loading a {
+  color: var(--ink);
+}
+
+.score-pdf {
+  display: block;
+  width: 100%;
+  height: min(85vh, 72rem);
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  background: var(--field);
+}
+
+.sound-credit {
+  margin-top: var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+/* Phones: the times move under the seek bar, so the bar gets the width a precise drag needs. */
+@media (max-width: 40rem) {
+  .transport {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'play seek seek' 'play elapsed total';
+    row-gap: 0;
+  }
+
+  .play-button {
+    min-width: 6.5rem;
+    margin-right: var(--space-1);
+  }
+
+  .seek-bar {
+    height: 2rem;
+  }
+
+  .transport-time {
+    min-width: 0;
+    line-height: 1.2;
+  }
+
+  .elapsed {
+    text-align: left;
+  }
+
+  .total {
+    text-align: right;
+  }
+
+  .score-pdf {
+    height: 75svh;
+  }
+}
