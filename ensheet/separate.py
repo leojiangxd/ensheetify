@@ -9,6 +9,14 @@ from pathlib import Path
 
 # same pitch starting this close in two stems is one note; the eval's window for counting a note start as found
 STEM_DUPLICATE_SECONDS = 0.05
+# Stems that hold the accompanying instruments pick up quiet copies of the others, which basic-pitch transcribes as
+# extra notes. On the rendered band and piano songs their wrong notes are quieter (median amplitude 0.37-0.45 against
+# 0.55-0.67 for right ones), and dropping those below 0.40 raised onset F1 on all 10 song and model pairs, Shuffle
+# from 0.49 to 0.54. The bass stem's wrong notes are as loud as its right ones, and the vocals stem carries the melody.
+# Only the transcription of every note heard drops them: the arranger keeps them, since dropping them there cost chord
+# accuracy on 31 of 49 real and sung songs (0.426 to 0.410) as they carry harmony too.
+ACCOMPANIMENT_STEMS = ("other", "guitar", "piano")
+LEAKED_NOTE_AMPLITUDE = 0.40
 DEMUCS_MODELS = ("htdemucs", "htdemucs_6s")  # 4 stems (drums, bass, other, vocals); 6 adds guitar and piano
 SEPARATION_MODELS = (*DEMUCS_MODELS, "htdemucs_roformer")
 # Kim's MelBand RoFormer vocals checkpoint, as audio-separator names it; it downloads it on first use
@@ -90,6 +98,15 @@ def _torch_device() -> str:
     import torch
 
     return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def heard_notes(notes_by_stem: dict[str, list]) -> list:
+    """Every note heard across the stems, one per sound: the accompaniment stems' notes quieter than
+    LEAKED_NOTE_AMPLITUDE (amplitude is a note's 4th value) dropped, then the duplicates between stems merged."""
+    return drop_stem_duplicates([
+        [note for note in notes if stem not in ACCOMPANIMENT_STEMS or note[3] >= LEAKED_NOTE_AMPLITUDE]
+        for stem, notes in notes_by_stem.items()
+    ])
 
 
 def drop_stem_duplicates(notes_per_stem):
