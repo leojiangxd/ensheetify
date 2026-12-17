@@ -10,8 +10,9 @@ Categories, each with its own floors so a change can't trade one for the other u
 - band/: rendered with a General MIDI SoundFont, by default TimGM6mb.sf2 shipped with pretty-midi
   (or $ENSHEET_BAND_SOUNDFONT); each part plays with its instrument's MIDI program, percussion as drums
 
-Each song runs once per pipeline variant in $ENSHEET_SEPARATIONS (comma-separated, default all): "none" is the
-mix transcribed as one, "htdemucs" / "htdemucs_6s" split it with Demucs first (4 or 6 stems). Compare their
+Each song runs once per pipeline variant in $ENSHEET_SEPARATIONS (comma-separated, default every Demucs model): "none"
+is the mix transcribed as one, "htdemucs" / "htdemucs_6s" split it with Demucs first (4 or 6 stems). "htdemucs_roformer"
+only changes the vocals, which these songs mostly lack, at minutes per song, so it runs only when named. Compare their
 report lines; e.g. `ENSHEET_SEPARATIONS=none pytest` runs only the plain pipeline.
 
 Needs `fluidsynth` on PATH and MuseScore 4 (or $ENSHEET_MUSESCORE). Run with `pytest tests/test_accuracy.py -s` to
@@ -25,13 +26,13 @@ import pytest
 from eval import metrics
 from eval.truth import OUT, TruthUnavailable, load_rendered, rendered_truths
 from ensheet.pipeline import run
-from ensheet.separate import SEPARATION_MODELS
+from ensheet.separate import DEMUCS_MODELS
 
 # regression floors per category; raise them as the pipeline improves
 MIN_ONSET_F1 = {"piano": 0.5, "band": 0.5}
 MIN_BEAT_F = {"piano": 0.8, "band": 0.8}
 MIN_NOTATION = {"piano": 0.8, "band": 0.8}
-SEPARATIONS = os.environ.get("ENSHEET_SEPARATIONS", ",".join(("none",) + SEPARATION_MODELS)).split(",")
+SEPARATIONS = os.environ.get("ENSHEET_SEPARATIONS", ",".join(("none",) + DEMUCS_MODELS)).split(",")
 
 TRUTHS = rendered_truths()
 

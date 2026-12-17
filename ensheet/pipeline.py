@@ -9,7 +9,7 @@ from ensheet import analyze, ingest, render
 def run(audio_path: Path, out_dir: Path, grid_subdivision: int = 16, tuplets: bool = True,
         title: str | None = None, separation: str | None = None, arrange: bool = False,
         cache_dir: Path | None = None) -> list[Path]:
-    """separation: a Demucs model from SEPARATION_MODELS to transcribe each pitched stem on its own, None for the mix.
+    """separation: a model from SEPARATION_MODELS to transcribe each pitched stem on its own, None for the mix.
     arrange: write a melody-and-accompaniment piano part (arrange_for_piano) instead of every note heard."""
     wav_path = ingest.decode(audio_path)
     if cache_dir:
