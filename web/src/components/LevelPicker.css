@@ -26,7 +26,7 @@
   width: calc(20% + 2px);
   background: var(--ink);
   translate: calc((var(--level) - 1) * (100% - 2px));
-  transition: translate 300ms ease-in-out;
+  transition: translate var(--duration) ease-in-out, border-radius var(--duration) ease-in-out;
 }
 
 .level-picker:has(.segment:first-child :checked)::before,
@@ -41,7 +41,7 @@
 
 .level-picker .segment {
   position: relative;
-  transition: background-color var(--duration-fast) var(--ease-out), color 300ms ease-in-out;
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration) ease-in-out;
 }
 
 .level-picker .segment:has(:checked) {
