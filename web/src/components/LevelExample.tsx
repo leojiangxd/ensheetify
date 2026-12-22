@@ -86,7 +86,7 @@ export function LevelExample({ level, onLevelChange }: LevelExampleProps) {
           aria-label={`Pachelbel's Canon at level ${level}, ${name}. Shortest notes: ${shortestNotes.toLowerCase()}, ${triplets ? 'with' : 'without'} triplets.`}
         >
           <div className="staff-wide">
-            <ExampleStaff notes={notes} startBar={0} endBar={3} width={1000} runsOn soundingAt={soundingAt} />
+            <ExampleStaff notes={notes} startBar={0} endBar={3} width={1000} soundingAt={soundingAt} />
           </div>
           <div className="staff-narrow">
             <ExampleStaff notes={notes} startBar={0} endBar={1} width={380} soundingAt={soundingAt} />

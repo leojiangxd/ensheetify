@@ -72,14 +72,12 @@ type ExampleStaffProps = {
   startBar: number
   endBar: number
   width: number
-  /** Draws the staff lines on past the last bar; the container then clips them. */
-  runsOn?: boolean
   /** The quarter note being heard, whose notes light up; null while nothing plays. */
   soundingAt?: number | null
 }
 
 /** A line of the example's sheet music. */
-export function ExampleStaff({ notes, startBar, endBar, width, runsOn = false, soundingAt = null }: ExampleStaffProps) {
+export function ExampleStaff({ notes, startBar, endBar, width, soundingAt = null }: ExampleStaffProps) {
   const bars = Array.from({ length: endBar - startBar }, (_, index) => startBar + index)
   const isWholeBar = (bar: number) => notes.some((note) => note.start === bar * QUARTERS_PER_BAR && note.quarters === QUARTERS_PER_BAR)
   const wholeBars = bars.filter(isWholeBar).length
@@ -101,7 +99,7 @@ export function ExampleStaff({ notes, startBar, endBar, width, runsOn = false, s
       <path className="brace" d={BRACE_PATH} />
       <g className="lines">
         {[TREBLE_BOTTOM, BASS_BOTTOM].flatMap((bottom) => [0, 1, 2, 3, 4].map((line) => bottom - line * LINE_GAP)).map((y) => (
-          <line key={y} x1={STAFF_LEFT} x2={runsOn ? width + 3000 : width - 1} y1={y} y2={y} />
+          <line key={y} x1={STAFF_LEFT} x2={width - 1} y1={y} y2={y} />
         ))}
         {barLines.map((x) => <line key={x} x1={x} x2={x} y1={top} y2={BASS_BOTTOM} />)}
       </g>
