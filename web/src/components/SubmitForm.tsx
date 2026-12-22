@@ -57,7 +57,7 @@ export function SubmitForm({ level, onLevelChange }: SubmitFormProps) {
   const submitButton = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { user } = useSession()
+  const { user, setUser } = useSession()
   const idPrefix = useId()
 
   useEffect(() => {
@@ -112,6 +112,7 @@ export function SubmitForm({ level, onLevelChange }: SubmitFormProps) {
     } catch (failure) {
       // a known player whose session ran out logs back in; anyone else is most likely new
       if (failure instanceof ApiError && failure.status === 401) {
+        setUser(null)
         return sendToAuth(user ? '/login' : '/register')
       }
       setError((failure as Error).message)

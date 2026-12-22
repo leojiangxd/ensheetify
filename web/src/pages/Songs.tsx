@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, Navigate } from 'react-router'
+import { Link } from 'react-router'
 import { usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable } from '../components/DataTable'
 import { Header } from '../components/Header'
+import { SessionExpired } from '../components/SessionExpired'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
 import { StatusBadge } from '../components/StatusBadge'
 import { SubmitForm } from '../components/SubmitForm'
@@ -65,7 +66,7 @@ export function Songs() {
   const formId = useId()
   const toggleId = useId()
 
-  if (error?.status === 401) return <Navigate to="/login" replace />
+  if (error?.status === 401) return <SessionExpired />
 
   const showForm = formOpen ?? uploads?.length === 0
 

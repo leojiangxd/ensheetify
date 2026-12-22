@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
 import { LevelPicker } from '../components/LevelPicker'
 import { NewTabLink } from '../components/NewTabLink'
+import { SessionExpired } from '../components/SessionExpired'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
 import { StatusBadge } from '../components/StatusBadge'
 import { LEVELS } from '../content'
@@ -252,7 +253,7 @@ export function Song() {
   const { data: upload, error, reload } = usePolled(`/jobs/${id}`, isPending)
   const notFound = error?.status === 404
 
-  if (error?.status === 401) return <Navigate to="/login" replace />
+  if (error?.status === 401) return <SessionExpired />
 
   const title = notFound ? 'Song not found' : upload ? `${STATUS[upload.status].label} - ${displayName(upload)}` : 'Song'
   return (

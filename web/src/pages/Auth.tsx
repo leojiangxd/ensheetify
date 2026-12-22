@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { request } from '../api'
 import { MIN_PASSWORD_LENGTH, returnPath, validate, type FieldErrors, type Mode } from '../auth'
 import { ComingSoon } from '../components/ComingSoon'
@@ -24,10 +24,9 @@ export function Auth({ mode }: { mode: Mode }) {
   const [busy, setBusy] = useState(false)
   const idPrefix = useId()
   const text = PAGE_TEXT[mode]
-  const navigate = useNavigate()
   // carries where a guest started, so switching between log in and sign up keeps it
   const { state: returnState } = useLocation()
-  const { setUser } = useSession()
+  const { user, setUser } = useSession()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -40,7 +39,6 @@ export function Auth({ mode }: { mode: Mode }) {
     try {
       const body = mode === 'login' ? { email, password } : { name, email, password }
       setUser(await request<User>(`/auth/${mode}`, { json: body }))
-      navigate(returnPath(returnState))
     } catch (error) {
       setServerError({ mode, message: (error as Error).message })
     } finally {
@@ -59,6 +57,10 @@ export function Auth({ mode }: { mode: Mode }) {
   function fieldError(key: keyof FieldErrors) {
     return errors[key] && <p className="error" id={`${idPrefix}-${key}-error`}>{errors[key]}</p>
   }
+
+  if (user) return <Navigate to={returnPath(returnState)} replace />
+  // not known yet: the form would flash by for someone already logged in
+  if (user === undefined) return <Header />
 
   return (
     <>
