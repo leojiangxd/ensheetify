@@ -1,6 +1,7 @@
 """The files a song ends up as: exported, retitled, and the temporary ones cleaned up."""
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import mido
 import numpy as np
@@ -25,6 +26,15 @@ def test_long_silence_between_beats_still_exports(tmp_path):
         if message.type == "note_on" and message.velocity:
             starts.append(seconds)
     assert np.allclose(starts, beats, atol=0.01)
+
+
+def test_a_song_can_be_retitled_from_any_thread(tmp_path):
+    beats = np.arange(0.0, 5.0, 0.5)
+    render(Analysis([(0.0, 0.4, 60, 0.7)], beats, np.array([])), tmp_path, "song")
+    for title in ("First", "Second"):  # the API answers each request on whichever thread is free
+        with ThreadPoolExecutor(1) as other_thread:
+            other_thread.submit(retitle, tmp_path, "song", title).result()
+    assert "Second" in (tmp_path / "song.musicxml").read_text(encoding="utf-8")
 
 
 def test_retitle_changes_only_the_title(tmp_path):

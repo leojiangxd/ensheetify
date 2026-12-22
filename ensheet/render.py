@@ -352,6 +352,8 @@ def engrave_pdf(musicxml_path: Path, pdf_path: Path, title: str) -> None:
     from reportlab.pdfgen import canvas
     from svglib.svglib import svg2rlg
 
+    # Verovio keeps this path per thread and sets it only on the one that first imports it; without it no font loads
+    verovio.setDefaultResourcePath(str(Path(verovio.__file__).parent / "data"))
     toolkit = verovio.toolkit()
     # 10 mm on every side of A4; Verovio's default is 5 mm
     toolkit.setOptions({f"pageMargin{side}": 100 for side in ("Top", "Bottom", "Left", "Right")})
