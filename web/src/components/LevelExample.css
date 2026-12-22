@@ -1,0 +1,156 @@
+/* A full-width band of ink. On wide screens the music runs off its right edge, clipped there rather than scrolled to. */
+.level-example {
+  padding-block: var(--space-5) var(--space-7);
+  overflow-x: clip;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.level-example :focus-visible {
+  outline-color: var(--brass-bright);
+}
+
+.level-example-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.level-example .error {
+  margin-bottom: var(--space-4);
+  color: var(--surface);
+}
+
+.level-example .example-play {
+  min-width: 10rem;
+  border-color: var(--brass-bright);
+  background: var(--brass-bright);
+  color: var(--ink);
+}
+
+.level-example .example-play:hover {
+  border-color: var(--surface);
+  background: var(--surface);
+}
+
+.level-example .example-staff {
+  --staff-ink: var(--surface);
+  --staff-lines: var(--on-ink-soft);
+  --staff-melody: var(--brass-bright);
+}
+
+.staff-narrow {
+  display: none;
+}
+
+.level-choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.level-choice {
+  display: grid;
+  align-content: start;
+  padding: var(--space-3) 0 var(--space-2);
+  border-top: 2px solid var(--ink-soft);
+  color: var(--on-ink-soft);
+  font-size: var(--step--1);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.level-choice .level-number {
+  font-size: var(--step-3);
+  line-height: 1.1;
+}
+
+.level-choice .level-name {
+  color: var(--surface);
+  font-size: var(--step-0);
+  font-weight: 600;
+}
+
+.level-choice:hover {
+  border-color: var(--on-ink-soft);
+}
+
+.level-choice:has(:checked) {
+  border-color: var(--brass-bright);
+}
+
+.level-choice:has(:checked) .level-number {
+  color: var(--brass-bright);
+}
+
+.level-choice:has(:focus-visible) {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 4px;
+}
+
+.level-example-foot {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-7);
+  margin-top: var(--space-6);
+  color: var(--on-ink-soft);
+  font-size: var(--step--1);
+}
+
+.level-example-foot .sound-credit {
+  margin-top: var(--space-1);
+  color: inherit;
+}
+
+.level-example .secondary {
+  border-color: var(--surface);
+  color: var(--surface);
+}
+
+.level-example .secondary:hover {
+  background: var(--ink-hover);
+}
+
+@media (max-width: 48rem) {
+  .staff-wide {
+    display: none;
+  }
+
+  .staff-narrow {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .level-choices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .level-choice {
+    grid-template-columns: 1.5rem auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: baseline;
+    padding-block: var(--space-3);
+    border-top-width: 1px;
+  }
+
+  .level-choice .level-number {
+    font-size: var(--step-1);
+  }
+
+  .level-rhythm {
+    text-align: right;
+  }
+
+  .level-example-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

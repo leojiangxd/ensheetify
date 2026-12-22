@@ -29,6 +29,9 @@ const RELEASE_SECONDS = 0.08
 // Measured offline on the BWV 846 Prelude render: it peaks at -2.6 dBFS, and ten keys struck fortissimo at once at -0.7 dBFS.
 const MASTER_GAIN = 0.8
 
+/** The part of a performance that playing it needs. */
+export type Playable = Pick<Performance, 'notes' | 'duration'>
+
 type Voice = { source: AudioBufferSourceNode; gain: GainNode }
 
 /** Stopped at a position, or playing: song time `from` sounds at `startedAt` on the audio clock. */
@@ -42,7 +45,7 @@ export class PianoPlayback {
   private readonly limiter = new DynamicsCompressorNode(this.context, { threshold: -6, knee: 6, ratio: 12, attack: 0.003, release: 0.25 })
   private readonly samples = new Map<string, AudioBuffer>()
   private readonly voices = new Set<Voice>()
-  private readonly performance: Performance
+  private performance: Playable
   private readonly onFinished: () => void
   private transport: Transport = { playing: false, position: 0 }
   /** True once loadSamples() has finished; playing before that would sound nothing. */
@@ -50,7 +53,7 @@ export class PianoPlayback {
   private nextNote = 0
   private timer: number | undefined
 
-  constructor(performance: Performance, onFinished: () => void) {
+  constructor(performance: Playable, onFinished: () => void) {
     this.performance = performance
     this.onFinished = onFinished
     this.output.connect(this.limiter).connect(this.context.destination)
@@ -60,9 +63,9 @@ export class PianoPlayback {
     void this.context.resume()
   }
 
-  /** Fetches and decodes only the recordings this song's notes need. */
-  async loadSamples() {
-    const names = new Set(this.performance.notes.map((note) => sampleFor(note.pitch).name))
+  /** Fetches and decodes only the recordings these notes need: the song's own, unless it will be swapped for others. */
+  async loadSamples(notes = this.performance.notes) {
+    const names = new Set(notes.map((note) => sampleFor(note.pitch).name))
     await Promise.all(
       [...names].map(async (name) => {
         const response = await fetchOrThrow(`/piano/${name}.mp3`)
@@ -108,6 +111,16 @@ export class PianoPlayback {
     this.start(position)
   }
 
+  /** Changes to another version of the same music, timed alike, without a break if it is playing. */
+  swap(performance: Playable) {
+    // schedule the old version up to the lookahead first, so the new one takes over exactly where it stops
+    this.tick()
+    this.performance = performance
+    if (!this.transport.playing) return
+    const next = performance.notes.findIndex((note) => note.start >= this.scheduledUntil())
+    this.nextNote = next === -1 ? performance.notes.length : next
+  }
+
   close() {
     window.clearInterval(this.timer)
     void this.context.close()
@@ -126,7 +139,7 @@ export class PianoPlayback {
     if (!this.transport.playing) return
     const { from, startedAt } = this.transport
     const { notes, duration } = this.performance
-    const scheduledUntil = from + this.context.currentTime + LOOKAHEAD_SECONDS - startedAt
+    const scheduledUntil = this.scheduledUntil()
     while (this.nextNote < notes.length && notes[this.nextNote].start < scheduledUntil) {
       const note = notes[this.nextNote]
       this.sound(note, startedAt + note.start - from)
@@ -138,6 +151,12 @@ export class PianoPlayback {
       this.transport = { playing: false, position: duration }
       this.onFinished()
     }
+  }
+
+  /** The song time up to which notes have been handed to the audio clock. */
+  private scheduledUntil() {
+    if (!this.transport.playing) return this.transport.position
+    return this.transport.from + this.context.currentTime + LOOKAHEAD_SECONDS - this.transport.startedAt
   }
 
   private sound(note: PlayedNote, when: number) {

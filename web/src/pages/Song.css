@@ -98,6 +98,16 @@
   margin-right: calc(-1 * var(--space-2));
 }
 
+.example-head {
+  margin-block: var(--space-4) var(--space-6);
+}
+
+.example-head p {
+  max-width: 40em;
+  margin-top: var(--space-2);
+  color: var(--ink-soft);
+}
+
 .song-meta {
   grid-area: meta;
   display: flex;

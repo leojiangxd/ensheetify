@@ -70,7 +70,13 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
         <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
         <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
       </div>
-      <ScorePlayer key={upload.level} upload={upload} />
+      <ScorePlayer
+        key={upload.level}
+        songName={displayName(upload)}
+        midiUrl={fileUrl(upload, 'midi')}
+        musicxmlUrl={fileUrl(upload, 'musicxml')}
+        pdfUrl={fileUrl(upload, 'pdf')}
+      />
     </>
   )
 }

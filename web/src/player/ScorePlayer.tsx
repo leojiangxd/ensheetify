@@ -1,11 +1,12 @@
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { fetchOrThrow } from '../api'
 import { NewTabLink } from '../components/NewTabLink'
-import { displayName, fileUrl, type Upload } from '../uploads'
 import { engrave, type Engraving } from './engraving'
 import { scoreFollower, type Sheet } from './follow'
 import { formatTime, performanceFromMidi, type Performance } from './performance'
 import { PianoPlayback } from './piano'
+import { PlayIcon } from './PlayIcon'
+import { SoundCredit } from './SoundCredit'
 import './ScorePlayer.css'
 
 // Chrome and Firefox read these from the URL: fit the page to the frame's width and hide the page thumbnails.
@@ -25,14 +26,6 @@ const NOTHING_PLAYING = { noteIds: [], barId: undefined }
 const ScorePages = memo(function ScorePages({ pages }: { pages: string[] }) {
   return pages.map((svg, index) => <div key={index} className="score-page" dangerouslySetInnerHTML={{ __html: svg }} />)
 })
-
-function PlayIcon({ playing }: { playing: boolean }) {
-  return (
-    <svg className="play-icon" viewBox="0 0 16 16" aria-hidden="true">
-      {playing ? <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" /> : <path d="M4.5 2.2v11.6L13.5 8z" />}
-    </svg>
-  )
-}
 
 /**
  * Lays a soft band behind a bar, over both staves, so the eye finds the bar being played at a glance. It goes first in
@@ -71,11 +64,10 @@ function bringIntoView(system: Element, transport: HTMLElement) {
 }
 
 /** The song's MIDI played on a sampled piano, with its score drawn in the page and the sounding notes lit. */
-export function ScorePlayer({ upload }: { upload: Upload }) {
-  const midiUrl = fileUrl(upload, 'midi')
-  const musicxmlUrl = fileUrl(upload, 'musicxml')
-  const pdfUrl = fileUrl(upload, 'pdf')
-  const scoreLabel = `Sheet music for ${displayName(upload)}`
+type ScorePlayerProps = { songName: string; midiUrl: string; musicxmlUrl: string; pdfUrl: string }
+
+export function ScorePlayer({ songName, midiUrl, musicxmlUrl, pdfUrl }: ScorePlayerProps) {
+  const scoreLabel = `Sheet music for ${songName}`
   const [performance, setPerformance] = useState<Performance>()
   const [score, setScore] = useState<Score>({ state: 'loading' })
   const [loadingSound, setLoadingSound] = useState(false)
@@ -349,10 +341,7 @@ export function ScorePlayer({ upload }: { upload: Upload }) {
           </div>
         )}
       </div>
-      <p className="sound-credit">
-        Piano sound: <NewTabLink href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</NewTabLink>{' '}
-        by Alexander Holm, <NewTabLink href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</NewTabLink>
-      </p>
+      <SoundCredit />
     </>
   )
 }

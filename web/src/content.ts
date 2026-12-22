@@ -18,17 +18,22 @@ export const LEVELS: Level[] = [
   { number: 5, name: 'Advanced', shortestNotes: 'Sixteenth notes', triplets: true },
 ]
 
-export const STEPS = [
-  { title: 'Submit', body: 'Upload a file or paste a YouTube link, and pick a level from 1 to 5.' },
-  { title: 'Listen', body: 'The notes in the recording are transcribed: which keys, when, and for how long.' },
-  { title: 'Find the beat', body: 'Beats and bars are tracked, so the sheet follows a performance that speeds up or slows down.' },
-  { title: 'Fit the rhythm', body: 'Each note moves to the nearest place in the beat that your level allows.' },
-  { title: 'Write it for two hands', body: 'Notes from middle C up go to the right hand and the rest to the left, in the key of the song.' },
-  { title: 'Engrave', body: 'The score is drawn as sheet music and exported as PDF, MIDI and MusicXML.' },
+/** What a step leaves behind, for its picture. */
+export type StepStage = 'sound' | 'notes' | 'beats' | 'rhythm' | 'hands' | 'sheet'
+
+export const STEPS: { title: string; body: string; stage: StepStage }[] = [
+  { title: 'Submit', stage: 'sound', body: 'Upload a file or paste a YouTube link, and pick a level from 1 to 5.' },
+  { title: 'Listen', stage: 'notes', body: 'The notes in the recording are transcribed: which keys, when, and for how long.' },
+  { title: 'Find the beat', stage: 'beats', body: 'Beats and bars are tracked, so the sheet follows a performance that speeds up or slows down.' },
+  { title: 'Fit the rhythm', stage: 'rhythm', body: 'Each note moves to the nearest place in the beat that your level allows.' },
+  { title: 'Write it for two hands', stage: 'hands', body: 'Notes from middle C up go to the right hand and the rest to the left, in the key of the song.' },
+  { title: 'Engrave', stage: 'sheet', body: 'The score is drawn as sheet music and exported as PDF, MIDI and MusicXML.' },
 ]
 
-export const OUTPUTS = [
-  { title: 'Play it in the browser', body: 'Listen to the piano version while the score scrolls along with it.', example: 'the in-browser player with a synced, scrolling score' },
-  { title: 'MIDI file', body: 'Load it into a DAW, a keyboard, or a learning app.', example: 'a downloadable MIDI file' },
-  { title: 'PDF sheet music', body: 'Print it and put it on the stand. MusicXML is included for notation software.', example: 'downloadable PDF and MusicXML files' },
-]
+/** Real output of the pipeline; public/example/README.md says how it was made. */
+export const EXAMPLE_SONG = {
+  name: 'Prelude in C major',
+  midiUrl: '/example/prelude-in-c.mid',
+  musicxmlUrl: '/example/prelude-in-c.musicxml',
+  pdfUrl: '/example/prelude-in-c.pdf',
+}

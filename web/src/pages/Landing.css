@@ -10,8 +10,8 @@
 .hero h1 {
   max-width: 13em;
   font-size: var(--step-display);
-  line-height: 1.06;
-  letter-spacing: -0.015em;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
 }
 
 .hero .lede {
@@ -31,67 +31,34 @@
   margin-bottom: var(--space-6);
 }
 
-/* the larger serif numeral would otherwise sit each row's text lower than its neighbours */
-.level-guide :is(th, td) {
-  vertical-align: baseline;
-}
-
-.level-guide .level-number {
-  display: inline-block;
-  width: 1.5em;
-  font-size: var(--step-1);
-}
-
-.level-guide tbody th {
-  white-space: nowrap;
-}
-
-.level-guide tr.is-current {
-  background: var(--brass-wash);
-}
-
-.level-guide tr.is-current .level-number {
-  color: var(--brass-text);
-}
-
-.level-guide .level-action {
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* The 1px gap over an ink background draws every cell border once, whatever the column count. */
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: var(--space-7);
+  gap: var(--space-7) var(--space-6);
   padding: 0;
-  border: 1px solid var(--ink-soft);
-  background: var(--ink-soft);
   list-style: none;
   counter-reset: step;
 }
 
 .steps li {
-  padding: var(--space-5) var(--space-5) var(--space-6);
-  background: var(--paper);
   counter-increment: step;
 }
 
-.steps li::before {
+.steps h3 {
+  margin-top: var(--space-4);
+}
+
+.steps h3::before {
   content: counter(step);
-  display: block;
-  margin-bottom: var(--space-2);
+  margin-right: 0.5em;
   color: var(--brass-text);
   font-family: var(--serif);
-  font-size: var(--step--1);
-  font-style: italic;
-  font-weight: 600;
+  font-size: var(--step-1);
 }
 
 .steps p {
   max-width: 30em;
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
   color: var(--ink-soft);
 }
 
@@ -103,10 +70,10 @@
   list-style: none;
 }
 
-/* Each item shares the list's rows (title, body, button, note), so the buttons stay level when one note opens. */
+/* Each item shares the list's rows (title, body, button), so the buttons line up. */
 .outputs li {
   display: grid;
-  grid-row: span 4;
+  grid-row: span 3;
   grid-template-rows: subgrid;
   justify-items: start;
   row-gap: var(--space-2);
@@ -136,23 +103,5 @@
 @media (max-width: 40rem) {
   .steps {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .level-guide tbody th {
-    margin-bottom: var(--space-1);
-  }
-
-  .level-guide td {
-    padding-block: 0.15rem;
-  }
-
-  .level-guide tr.is-current {
-    margin-inline: calc(-1 * var(--space-3));
-    padding-inline: var(--space-3);
-  }
-
-  .level-guide .level-action {
-    margin-top: var(--space-2);
-    text-align: left;
   }
 }

@@ -15,6 +15,8 @@
     brass        against paper 3.77, surface 4.11, field 4.26, paper-deep 3.42, brass-wash 3.55, ink 3.69
                  (focus ring, current-page rule, status and melody marks)
     rule         against paper 1.39 (hairlines between rows, decorative)
+    on-ink-soft  on ink 8.50, ink-hover 6.44 (text on the ink band)
+    brass-bright on ink 8.43, ink-hover 6.39 (melody notes, focus and current marks on the ink band)
 */
 :root {
   --paper: #f4efe5;
@@ -30,6 +32,8 @@
   --brass: #9a7328;
   --brass-text: #7a5814;
   --brass-wash: #f3e8cf;
+  --brass-bright: #e0b75f;
+  --on-ink-soft: #b7bdcf;
   --error: #a3262a;
   --success: #2f6a45;
 
@@ -43,7 +47,7 @@
   --step-1: 1.25rem;
   --step-2: 1.625rem;
   --step-3: 2.25rem;
-  --step-display: clamp(2.5rem, 1.6rem + 2.6vw, 3.75rem);
+  --step-display: clamp(2.75rem, 1.5rem + 4.4vw, 5rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

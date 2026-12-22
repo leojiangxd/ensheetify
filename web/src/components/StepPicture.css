@@ -1,0 +1,35 @@
+.step-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 320 / 130;
+  overflow: hidden;
+}
+
+.step-picture.is-sheet {
+  display: grid;
+  align-items: center;
+}
+
+.step-picture :is(.wave, .beat, .middle-c) {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.step-picture .beat {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+.step-picture .middle-c {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.step-picture .played {
+  fill: var(--ink);
+}
+
+.step-picture .played.right {
+  fill: var(--brass);
+}

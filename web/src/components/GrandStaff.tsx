@@ -1,20 +1,11 @@
 import type { CSSProperties } from 'react'
 import { LEVELS } from '../content'
+import { BASS_BOTTOM, BASS_CLEF, BRACE_PATH, LINE_GAP, STAFF_LEFT, TREBLE_BOTTOM, TREBLE_CLEF } from './staff'
 import './GrandStaff.css'
 
 // A grand staff is the two five-line staves of piano music: treble (right hand) above bass (left hand), joined by a brace.
 // This one shows one bar whose rhythm gets finer with the level, all the level changes today.
-const LINE_GAP = 10
-const TREBLE_BOTTOM = 70
-const BASS_BOTTOM = 150
-const STAFF_LEFT = 24
 const STAFF_RIGHT = 316
-const TREBLE_CLEF = '\u{1D11E}'
-const BASS_CLEF = '\u{1D122}'
-// Drawn rather than taken from Noto Music so it spans both staves exactly: two tapered strokes meeting at a point.
-const BRACE_PATH =
-  'M22 28C15 31 14.8 38 14.8 48L14.8 76C14.8 84 13.5 88 10 90C13.5 92 14.8 96 14.8 104L14.8 132C14.8 142 15 149 22 152' +
-  'C18.2 148 18.6 142 18.6 132L18.6 104C18.6 96 16 92 10 90C16 88 18.6 84 18.6 76L18.6 48C18.6 38 18.2 32 22 28Z'
 
 function staffLines(bottom: number) {
   return [0, 1, 2, 3, 4].map((line) => (

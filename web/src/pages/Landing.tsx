@@ -1,22 +1,16 @@
 import { useState } from 'react'
-import { ComingSoon } from '../components/ComingSoon'
-import { DataTable } from '../components/DataTable'
+import { Link } from 'react-router'
 import { Header } from '../components/Header'
+import { LevelExample } from '../components/LevelExample'
+import { NewTabLink } from '../components/NewTabLink'
+import { StepPicture } from '../components/StepPicture'
 import { SubmitForm } from '../components/SubmitForm'
-import { LEVELS, OUTPUTS, STEPS } from '../content'
+import { EXAMPLE_SONG, STEPS } from '../content'
 import { DEFAULT_LEVEL, savedSubmissionDraft } from '../uploads'
 import './Landing.css'
 
 export function Landing() {
   const [level, setLevel] = useState(() => savedSubmissionDraft()?.level ?? DEFAULT_LEVEL)
-
-  function chooseLevel(newLevel: number) {
-    setLevel(newLevel)
-    document.getElementById('start')?.scrollIntoView({
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      block: 'start',
-    })
-  }
 
   return (
     <>
@@ -31,32 +25,17 @@ export function Landing() {
               simple as the level you choose.
             </p>
           </div>
-          <SubmitForm level={level} onLevelChange={setLevel} />
+          <SubmitForm level={level} onLevelChange={setLevel} showExampleBar={false} />
         </section>
 
-        <section className="section level-guide wrap" id="levels" aria-labelledby="levels-title">
-          <h2 id="levels-title">Five levels, from quarter notes to triplets</h2>
-          <DataTable columns={['Level', 'Shortest notes', 'Triplets', <span key="choose" className="visually-hidden">Choose</span>]}>
-            {LEVELS.map((option) => (
-              <tr key={option.number} className={option.number === level ? 'is-current' : undefined}>
-                <th scope="row"><span className="level-number">{option.number}</span>{option.name}</th>
-                <td data-label="Shortest notes">{option.shortestNotes}</td>
-                <td data-label="Triplets">{option.triplets ? 'Yes' : 'No'}</td>
-                <td className="level-action">
-                  <button type="button" className="secondary compact" onClick={() => chooseLevel(option.number)} disabled={option.number === level}>
-                    {option.number === level ? 'Selected' : `Use level ${option.number}`}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </DataTable>
-        </section>
+        <LevelExample level={level} onLevelChange={setLevel} />
 
         <section className="section wrap" id="how" aria-labelledby="how-title">
           <h2 id="how-title">How it works</h2>
           <ol className="steps">
             {STEPS.map((step) => (
               <li key={step.title}>
+                <StepPicture stage={step.stage} />
                 <h3>{step.title}</h3>
                 <p>{step.body}</p>
               </li>
@@ -67,13 +46,21 @@ export function Landing() {
         <section className="section wrap" id="outputs" aria-labelledby="outputs-title">
           <h2 id="outputs-title">What you get</h2>
           <ul className="outputs">
-            {OUTPUTS.map((output) => (
-              <li key={output.title}>
-                <h3>{output.title}</h3>
-                <p className="output-body">{output.body}</p>
-                <ComingSoon label="See an example" className="secondary compact" message={`Coming soon: an example of ${output.example}.`} />
-              </li>
-            ))}
+            <li>
+              <h3>Play it in the browser</h3>
+              <p className="output-body">Listen to the piano version while the score scrolls along with it.</p>
+              <Link to="/example" className="secondary compact">Play an example</Link>
+            </li>
+            <li>
+              <h3>MIDI file</h3>
+              <p className="output-body">Load it into a DAW, a keyboard, or a learning app.</p>
+              <a href={EXAMPLE_SONG.midiUrl} download={`${EXAMPLE_SONG.name}.mid`} className="secondary compact">Download an example</a>
+            </li>
+            <li>
+              <h3>PDF sheet music</h3>
+              <p className="output-body">Print it and put it on the stand. MusicXML is included for notation software.</p>
+              <NewTabLink href={EXAMPLE_SONG.pdfUrl} className="secondary compact">Open an example</NewTabLink>
+            </li>
           </ul>
         </section>
       </main>

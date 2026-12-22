@@ -87,3 +87,36 @@ test('a song paused before the end plays on from where it stopped', () => {
   playback.play()
   expect(playback.position()).toBe(pausedAt)
 })
+
+test('swapping versions while playing keeps the time and plays each moment from only one of them', () => {
+  const clock = fakeWebAudio()
+  const started: number[] = []
+  vi.stubGlobal('AudioBufferSourceNode', class {
+    playbackRate: number
+    constructor(_context: unknown, options: { playbackRate: number }) {
+      this.playbackRate = options.playbackRate
+    }
+    connect<Next>(next: Next) {
+      return next
+    }
+    start() {
+      started.push(this.playbackRate)
+    }
+    stop() {}
+  })
+  const version = (pitch: number) => (
+    { duration: 2, notes: [0, 0.5, 1, 1.5].map((start) => ({ start, end: start + 0.5, pitch, velocity: 0.7 })) }
+  )
+  const [before, after] = [60, 61]
+  const playback = new PianoPlayback(version(before), () => {})
+
+  playback.play()
+  clock.currentTime = 0.62
+  const position = playback.position()
+  playback.swap(version(after))
+  expect(playback.position()).toBe(position)
+  clock.currentTime = 1.6
+  vi.advanceTimersByTime(50)
+
+  expect(started).toEqual([before, before, after, after].map((pitch) => sampleFor(pitch).playbackRate))
+})

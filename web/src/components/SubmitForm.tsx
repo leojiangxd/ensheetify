@@ -40,9 +40,11 @@ const checkFile = async (file: File) => fileProblem(file.size, null) ?? fileProb
 type SubmitFormProps = {
   level: number
   onLevelChange: (level: number) => void
+  /** Whether to draw an example bar at the chosen level; the landing page has a larger example of its own. */
+  showExampleBar?: boolean
 }
 
-export function SubmitForm({ level, onLevelChange }: SubmitFormProps) {
+export function SubmitForm({ level, onLevelChange, showExampleBar = true }: SubmitFormProps) {
   // A guest's choices come back here after they sign up (see sendToAuth).
   const [file, setFile] = useState<File | null>(() => savedSubmissionDraft()?.file ?? null)
   const [url, setUrl] = useState(() => savedSubmissionDraft()?.url ?? '')
@@ -176,7 +178,7 @@ export function SubmitForm({ level, onLevelChange }: SubmitFormProps) {
         </div>
 
         <LevelPicker level={level} onLevelChange={onLevelChange}>
-          <GrandStaff level={level} />
+          {showExampleBar && <GrandStaff level={level} />}
         </LevelPicker>
 
         {error && <p className="error submit-error" id={`${idPrefix}-error`} role="alert">{error}</p>}
