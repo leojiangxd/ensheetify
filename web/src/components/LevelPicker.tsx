@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { LEVELS } from '../content'
 import './LevelPicker.css'
 
@@ -11,7 +11,7 @@ export function LevelPicker({ level, onLevelChange, children }: LevelPickerProps
   return (
     <fieldset className="levels">
       <legend className="field-label">Difficulty</legend>
-      <div className="segmented level-picker">
+      <div className="segmented level-picker" style={{ '--level': level } as CSSProperties}>
         {LEVELS.map((option) => (
           <label key={option.number} className="segment">
             <input

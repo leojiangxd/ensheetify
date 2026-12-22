@@ -12,6 +12,42 @@
   margin-bottom: var(--space-2);
 }
 
+.level-picker {
+  position: relative;
+  overflow: visible;
+}
+
+/* The ink block behind the chosen number. It is one element, so it slides to the next choice instead of blinking there.
+   It reaches 1px over the border on every side: stopping at the border leaves a light gap when the browser rounds. */
+.level-picker::before {
+  content: '';
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: calc(20% + 2px);
+  background: var(--ink);
+  translate: calc((var(--level) - 1) * (100% - 2px));
+  transition: translate 300ms ease-in-out;
+}
+
+.level-picker:has(.segment:first-child :checked)::before,
+.level-picker .segment:first-child {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.level-picker:has(.segment:last-child :checked)::before,
+.level-picker .segment:last-child {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.level-picker .segment {
+  position: relative;
+  transition: background-color var(--duration-fast) var(--ease-out), color 300ms ease-in-out;
+}
+
+.level-picker .segment:has(:checked) {
+  background: transparent;
+}
+
 .level-picker .segment span {
   font-family: var(--serif);
   font-size: var(--step-1);

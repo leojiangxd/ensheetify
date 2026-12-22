@@ -15,6 +15,12 @@
   outline: none;
 }
 
+/* slow enough to see the button empty as the form opens and fill as it closes, in step with the chevron */
+.songs-head > button {
+  transition-duration: 400ms;
+  transition-timing-function: ease-in-out;
+}
+
 .chevron {
   width: 1rem;
   height: 1rem;
@@ -23,7 +29,7 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: rotate var(--duration) var(--ease-out);
+  transition: rotate 400ms ease-in-out;
 }
 
 [aria-expanded='true'] > .chevron {
