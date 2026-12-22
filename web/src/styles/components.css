@@ -264,7 +264,7 @@
   --inset: var(--inset-sheet);
   padding: var(--inset);
   border: var(--border);
-  border-radius: calc(var(--radius-control) + var(--inset) + 1px);
+  border-radius: var(--radius-box);
   background: var(--color-surface);
   box-shadow: var(--shadow-sheet);
 }

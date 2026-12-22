@@ -68,12 +68,12 @@
   /* off the scale: 16px crowds the page edge on phones and 24px narrows the score */
   --page-margin: 1.25rem;
 
-  /* Nested corners share a centre: outer radius = inner radius + the gap between them. A box that holds controls sets
-     --inset, its padding on all four sides; .sheet adds it (and its 1px border) to --radius-control. */
   --radius-control: 12px;
   --inset-control: 4px;
+  /* shares a centre with the control around it: outer radius minus the border and the gap */
   --radius-inner: calc(var(--radius-control) - 1px - var(--inset-control));
-  /* boxes with only text by their edges, so no corner to follow; the full concentric radius would make a short one a pill */
+  /* one radius for every box, whatever its padding: across gaps this wide a shared centre is invisible, but boxes near
+     each other with different corners are not */
   --radius-box: 24px;
   --inset-sheet: clamp(1.5rem, 3vw, 2rem);
   --border: 1px solid var(--color-border);

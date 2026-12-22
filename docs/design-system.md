@@ -58,7 +58,7 @@ Spacing that must grow with its text, such as a status dot's gap, uses `em`.
 
 - **Controls:** `--control-height` (44px), or `.compact` at 36px, which grows to 44px on touch screens.
 - **Icons:** add `.icon` (16px, 1.5 stroke); `.icon-solid` fills it instead.
-- **Corners:** `--radius-control` for controls and `--radius-box` for boxes with only text by their edges. A box that holds controls is a `.sheet`: set its padding through `--inset` and the corner follows. `--radius-inner` is for a fill inside a control, `--inset-control` from its edge.
+- **Corners:** `--radius-control` for controls and `--radius-box` for every sheet and notice, whatever its padding, so boxes near each other match. Only tight gaps are concentric: `--radius-inner` is for a fill inside a control, `--inset-control` from its edge.
 - **Shadows:** `--shadow-sheet` for sheets, `--shadow-raised` for dialogs. Notices are flat.
 - **Not tokens:** widths and heights that belong to one layout (a column, the drop zone, the Play button), 1px and 2px lines, and measurements inside a drawing.
 - **Breakpoints:** 40rem (phones), 48rem and 60rem. CSS can't read a token in a media query, so write these out.
