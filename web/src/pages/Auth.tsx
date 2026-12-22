@@ -3,12 +3,16 @@ import { Link, Navigate, useLocation } from 'react-router'
 import { request } from '../api'
 import { MIN_PASSWORD_LENGTH, returnPath, validate, type FieldErrors, type Mode } from '../auth'
 import { ComingSoon } from '../components/ComingSoon'
+import { ExampleStaff } from '../components/ExampleStaff'
 import { Header } from '../components/Header'
+import { exampleNotes } from '../example'
 import { useSession, type User } from '../session'
 import './Auth.css'
 
+const EXAMPLE_NOTES = exampleNotes(2)
+
 const PAGE_TEXT = {
-  login: { title: 'Welcome back', lede: 'Log in to pick up where you left off.', submit: 'Log in', busy: 'Logging in...' },
+  login: { title: 'Welcome back', lede: 'Your sheet music is where you left it.', submit: 'Log in', busy: 'Logging in...' },
   register: { title: 'Create your account', lede: 'Sign up to keep your arrangements in one place.', submit: 'Create account', busy: 'Creating account...' },
 }
 
@@ -70,12 +74,15 @@ export function Auth({ mode }: { mode: Mode }) {
         <div className="auth-copy">
           <h1>{text.title}</h1>
           <p className="lede">{text.lede}</p>
+          <div className="auth-staff">
+            <ExampleStaff notes={EXAMPLE_NOTES} startBar={0} endBar={1} width={440} />
+          </div>
         </div>
 
         <form className="auth-form sheet" onSubmit={submit} noValidate>
-          <nav className="segmented tabs" aria-label="Account">
-            <Link to="/login" state={returnState} className="segment" aria-current={mode === 'login' ? 'page' : undefined}>Log in</Link>
-            <Link to="/register" state={returnState} className="segment" aria-current={mode === 'register' ? 'page' : undefined}>Sign up</Link>
+          <nav className="auth-tabs" aria-label="Account">
+            <Link to="/login" state={returnState} aria-current={mode === 'login' ? 'page' : undefined}>Log in</Link>
+            <Link to="/register" state={returnState} aria-current={mode === 'register' ? 'page' : undefined}>Sign up</Link>
           </nav>
 
           {mode === 'register' && (
