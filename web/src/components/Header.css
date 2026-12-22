@@ -18,6 +18,10 @@
   text-decoration: none;
 }
 
+html:has(.section-links) {
+  scroll-behavior: smooth;
+}
+
 .section-links {
   display: flex;
   gap: var(--space-5);
