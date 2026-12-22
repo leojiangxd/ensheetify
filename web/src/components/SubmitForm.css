@@ -84,37 +84,6 @@
   overflow-wrap: anywhere;
 }
 
-.levels {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.levels legend {
-  margin-bottom: var(--space-2);
-}
-
-.level-picker .segment span {
-  font-family: var(--serif);
-  font-size: var(--step-1);
-  font-weight: 600;
-  font-variant-numeric: lining-nums;
-}
-
-.level-summary {
-  min-height: 3em;
-  color: var(--ink-soft);
-  font-size: var(--step--1);
-}
-
-.level-summary strong {
-  color: var(--ink);
-}
-
 .submit .grand-staff {
   max-width: 19rem;
   margin-inline: auto;
@@ -135,6 +104,13 @@
   height: 3px;
   background: var(--brass);
   transition: width var(--duration-fast) linear;
+}
+
+/* The summary fits on one line at every level here, so no second line is held open for it. */
+@container submit (min-width: 26rem) and (max-width: 43.99rem) {
+  .level-summary {
+    min-height: 1.5em;
+  }
 }
 
 /* Wide enough for two columns (My songs): where the song comes from beside how hard it is. */

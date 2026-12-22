@@ -1,0 +1,30 @@
+.levels {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.levels legend {
+  margin-bottom: var(--space-2);
+}
+
+.level-picker .segment span {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  font-weight: 600;
+  font-variant-numeric: lining-nums;
+}
+
+.level-summary {
+  min-height: 3em;
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.level-summary strong {
+  color: var(--ink);
+}

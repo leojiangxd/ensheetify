@@ -207,6 +207,58 @@ def test_retry_reads_the_upload_not_results_of_an_interrupted_run(client, monkey
     assert decoded == ["source.wav"]
 
 
+def test_changing_the_level_arranges_the_song_again(client, monkeypatch):
+    grids = []
+    monkeypatch.setattr(pipeline, "run", lambda source, out_dir, grid, tuplets, **kwargs: grids.append((grid, tuplets)))
+    register(client)
+    job_id = submit(client, {"level": "2"}, {"file": ("song.wav", b"RIFF", "audio/wav")}).json()["id"]
+    worker.process(job_id)
+
+    changed = client.post(f"/api/jobs/{job_id}/level", json={"level": 5}).json()
+    assert (changed["level"], changed["status"]) == (5, "queued")
+    worker.process(job_id)
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "ready"
+    assert grids == [(8, False), (16, True)]
+
+
+def test_level_change_is_refused_when_invalid_running_or_not_yours(client):
+    register(client)
+    job_id = submit(client, {"url": "https://youtu.be/abc"}).json()["id"]
+    assert client.post(f"/api/jobs/{job_id}/level", json={"level": 6}).status_code == 400
+    db.claim(job_id)
+    assert client.post(f"/api/jobs/{job_id}/level", json={"level": 4}).status_code == 409
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert (job["level"], job["status"]) == (3, "arranging")
+
+    db.update_job(job_id, status="ready")
+    client.post("/api/auth/logout")
+    assert client.post(f"/api/jobs/{job_id}/level", json={"level": 4}).status_code == 401
+    register(client, email="eve@example.com")
+    assert client.post(f"/api/jobs/{job_id}/level", json={"level": 4}).status_code == 404
+    assert db.get_job(job_id)["level"] == 3
+
+
+def test_youtube_audio_is_downloaded_once_but_an_interrupted_download_is_not_used(client, monkeypatch):
+    downloads, decoded = [], []
+
+    def fake_download(url, job_folder):
+        downloads.append(url)
+        (job_folder / "source.webm").write_bytes(b"audio")
+        return job_folder / "source.webm", "Video Title"
+
+    monkeypatch.setattr(worker, "download_youtube", fake_download)
+    monkeypatch.setattr(pipeline, "run", lambda source, *args, **kwargs: decoded.append(source.name))
+    register(client)
+    job_id = submit(client, {"title": "Mine", "url": "https://youtu.be/abc"}).json()["id"]
+    db.job_dir(job_id).mkdir(parents=True, exist_ok=True)
+    for leftover in ("source.webm.part", "source.temp.m4a", "source.pdf"):
+        (db.job_dir(job_id) / leftover).write_bytes(b"half")
+    worker.process(job_id)
+    client.post(f"/api/jobs/{job_id}/level", json={"level": 1})
+    worker.process(job_id)
+    assert len(downloads) == 1 and decoded == ["source.webm", "source.webm"]
+
+
 def test_upload_named_like_a_result_is_not_taken_for_one(client):
     register(client)
     job_id = submit(client, files={"file": ("song.mid", b"MThd", "audio/midi")}).json()["id"]

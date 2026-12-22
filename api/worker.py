@@ -56,14 +56,13 @@ def process(job_id: str) -> None:
     job_folder = db.job_dir(job_id)
     try:
         title = job["title"]
-        if job["source_kind"] == "youtube":
+        audio_path = saved_audio(job_folder)
+        # still titled with its url: the video's title was never learned
+        if job["source_kind"] == "youtube" and (audio_path is None or title == job["source_url"]):
             audio_path, video_title = download_youtube(job["source_url"], job_folder)
             if title == job["source_url"]:
                 title = video_title
                 db.set_video_title(job_id, title)
-        else:
-            # results of an earlier, interrupted run may lie next to the upload
-            audio_path = next(path for path in job_folder.glob("source*") if path.suffix not in db.RESULT_SUFFIXES.values())
         pipeline.run(audio_path, job_folder, GRID_FOR_LEVEL[job["level"]], job["level"] in TUPLET_LEVELS,
                      title=title, cache_dir=db.DATA_DIR / "cache")
         while not db.mark_ready(job_id, title):  # renamed while it was being arranged
@@ -82,6 +81,13 @@ def _keep_heartbeat(job_id: str, job_done: threading.Event) -> None:
             db.record_heartbeat(job_id)
         except Exception:  # a dead heartbeat gets a running job requeued and run twice: keep beating
             logger.exception("heartbeat for job %s failed", job_id)
+
+
+def saved_audio(job_folder: Path) -> Path | None:
+    """The song's upload or finished download, None before a YouTube song is downloaded. Results of an earlier run may
+    lie next to it, and so may an interrupted download, which yt-dlp names source.webm.part or source.temp.m4a."""
+    return next((path for path in job_folder.glob("source*")
+                 if path.stem == "source" and path.suffix not in db.RESULT_SUFFIXES.values()), None)
 
 
 def download_youtube(url: str, job_folder: Path) -> tuple[Path, str]:

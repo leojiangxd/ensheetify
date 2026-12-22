@@ -70,6 +70,15 @@ class NewTitle(BaseModel):
     title: str
 
 
+class NewLevel(BaseModel):
+    level: int
+
+
+def _check_level(level: int) -> None:
+    if not 1 <= level <= 5:
+        raise HTTPException(status_code=400, detail="Pick a difficulty from 1 to 5.")
+
+
 def _clean_title(title: str) -> str:
     title = " ".join(title.split())
     if not title:
@@ -156,8 +165,7 @@ def create_job(
         raise HTTPException(status_code=400, detail="Choose an audio file or paste a YouTube link first.")
     if file is not None and url is not None:
         raise HTTPException(status_code=400, detail="Choose an audio file or paste a YouTube link, not both.")
-    if not 1 <= level <= 5:
-        raise HTTPException(status_code=400, detail="Pick a difficulty from 1 to 5.")
+    _check_level(level)
     if url and not is_youtube_url(url):
         raise HTTPException(status_code=400, detail="That is not a YouTube link. Paste one like https://www.youtube.com/watch?v=...")
     title = _clean_title(title) if title and title.strip() else None
@@ -222,6 +230,16 @@ def retry_job(job_id: str, user: CurrentUser) -> dict:
     _own_job_or_404(job_id, user)
     if not db.retry_job(job_id):
         raise HTTPException(status_code=409, detail="Only failed songs can be tried again.")
+    return _own_job_or_404(job_id, user)
+
+
+@router.post("/jobs/{job_id}/level")
+def change_level(job_id: str, body: NewLevel, user: CurrentUser) -> dict:
+    """Arrange the song again at another level, replacing its files."""
+    _own_job_or_404(job_id, user)
+    _check_level(body.level)
+    if not db.change_level(job_id, body.level):
+        raise HTTPException(status_code=409, detail="This song is being arranged. Change its level once it finishes.")
     return _own_job_or_404(job_id, user)
 
 

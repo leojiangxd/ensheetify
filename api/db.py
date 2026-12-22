@@ -153,6 +153,14 @@ def retry_job(job_id: str) -> bool:
         ).rowcount == 1
 
 
+def change_level(job_id: str, level: int) -> bool:
+    """Queue the job to be arranged at another level; False if a worker is arranging it now."""
+    with connect() as connection:
+        return connection.execute(
+            "UPDATE jobs SET level = ?, status = 'queued', error = NULL WHERE id = ? AND status != 'arranging'", (level, job_id)
+        ).rowcount == 1
+
+
 def next_queued() -> str | None:
     with connect() as connection:
         row = connection.execute("SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, rowid LIMIT 1").fetchone()

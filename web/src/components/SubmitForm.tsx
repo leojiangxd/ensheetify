@@ -2,10 +2,10 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent 
 import { useLocation, useNavigate } from 'react-router'
 import { ApiError, postWithProgress, request } from '../api'
 import type { AuthState } from '../auth'
-import { LEVELS } from '../content'
 import { useSession } from '../session'
 import { MAX_TITLE_LENGTH, fileProblem, saveSubmissionDraft, savedSubmissionDraft, type Upload } from '../uploads'
 import { GrandStaff } from './GrandStaff'
+import { LevelPicker } from './LevelPicker'
 import './SubmitForm.css'
 
 /** Same rule as is_youtube_url in api/app.py. */
@@ -37,7 +37,12 @@ function audioDuration(file: File) {
 // The size check needs no decoding, so an oversized file is refused without reading it.
 const checkFile = async (file: File) => fileProblem(file.size, null) ?? fileProblem(file.size, await audioDuration(file))
 
-export function SubmitForm({ level, onLevelChange }: { level: number; onLevelChange: (level: number) => void }) {
+type SubmitFormProps = {
+  level: number
+  onLevelChange: (level: number) => void
+}
+
+export function SubmitForm({ level, onLevelChange }: SubmitFormProps) {
   // A guest's choices come back here after they sign up (see sendToAuth).
   const [file, setFile] = useState<File | null>(() => savedSubmissionDraft()?.file ?? null)
   const [url, setUrl] = useState(() => savedSubmissionDraft()?.url ?? '')
@@ -54,7 +59,6 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
   const { pathname } = useLocation()
   const { user } = useSession()
   const idPrefix = useId()
-  const levelInfo = LEVELS[level - 1]
 
   useEffect(() => {
     if (!savedSubmissionDraft()) return
@@ -107,7 +111,9 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
       navigate(`/songs/${job.id}`)
     } catch (failure) {
       // a known player whose session ran out logs back in; anyone else is most likely new
-      if (failure instanceof ApiError && failure.status === 401) return sendToAuth(user ? '/login' : '/register')
+      if (failure instanceof ApiError && failure.status === 401) {
+        return sendToAuth(user ? '/login' : '/register')
+      }
       setError((failure as Error).message)
     } finally {
       setBusy(false)
@@ -146,7 +152,7 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
               className="text-input"
               type="url"
               inputMode="url"
-              placeholder="https://www.youtube.com/watch?v=..."
+              placeholder="https://youtu.be/..."
               value={url}
               onChange={(event) => { setUrl(event.target.value); if (event.target.value) clearFile(); setError('') }}
               aria-describedby={error ? `${idPrefix}-error` : undefined}
@@ -168,28 +174,9 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
           </div>
         </div>
 
-        <fieldset className="levels">
-          <legend className="field-label">Difficulty</legend>
-          <div className="segmented level-picker">
-            {LEVELS.map((option) => (
-              <label key={option.number} className="segment">
-                <input
-                  type="radio"
-                  className="visually-hidden"
-                  name={`${idPrefix}-level`}
-                  value={option.number}
-                  checked={level === option.number}
-                  onChange={() => onLevelChange(option.number)}
-                />
-                <span aria-label={`Level ${option.number}, ${option.name}`}>{option.number}</span>
-              </label>
-            ))}
-          </div>
-          <p className="level-summary" aria-live="polite">
-            <strong>{levelInfo.name}.</strong> Shortest notes: {levelInfo.shortestNotes.toLowerCase()}, {levelInfo.triplets ? 'with' : 'without'} triplets.
-          </p>
+        <LevelPicker level={level} onLevelChange={onLevelChange}>
           <GrandStaff level={level} />
-        </fieldset>
+        </LevelPicker>
 
         {error && <p className="error submit-error" id={`${idPrefix}-error`} role="alert">{error}</p>}
         <button

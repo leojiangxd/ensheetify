@@ -92,6 +92,11 @@ export const deleteUpload = (upload: Upload) => request(`/jobs/${upload.id}`, { 
 
 export const retryUpload = (upload: Upload) => request(`/jobs/${upload.id}/retry`, { method: 'POST' })
 
+/** Arranges the song again at another level; its files are replaced. */
+export const changeLevel = (upload: Upload, level: number) => (
+  request(`/jobs/${upload.id}/level`, { method: 'POST', json: { level } })
+)
+
 /** What a guest picked before being sent to sign up. Kept in memory because a File can't be stored anywhere else. */
 type SubmissionDraft = { file: File | null; url: string; title: string; level: number }
 

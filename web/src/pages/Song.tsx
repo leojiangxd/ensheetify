@@ -4,6 +4,7 @@ import { request, usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
+import { LevelPicker } from '../components/LevelPicker'
 import { NewTabLink } from '../components/NewTabLink'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
 import { StatusBadge } from '../components/StatusBadge'
@@ -12,6 +13,7 @@ import { ScorePlayer } from '../player/ScorePlayer'
 import {
   MAX_TITLE_LENGTH,
   STATUS,
+  changeLevel,
   deleteUpload,
   displayName,
   fileUrl,
@@ -67,16 +69,16 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
         <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
         <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
       </div>
-      <ScorePlayer upload={upload} />
+      <ScorePlayer key={upload.level} upload={upload} />
     </>
   )
 }
 
 /**
- * The title with Rename and Delete beside it. Renaming swaps the heading for a field set in the same type and box,
+ * The title with Rename, Change level and Delete beside it. Renaming swaps the heading for a field set in the same type and box,
  * and Save and Cancel take the buttons' place, so nothing on the page moves.
  */
-function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void }) {
+function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void }) {
   // The name being typed while renaming; null when not renaming.
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -84,6 +86,12 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // The level picked in the dialog; null while it is closed.
+  const [newLevel, setNewLevel] = useState<number | null>(null)
+  const [levelError, setLevelError] = useState('')
+  const [changingLevel, setChangingLevel] = useState(false)
+  const levelButton = useRef<HTMLButtonElement>(null)
+  const returnFocusToLevel = useRef(false)
   const renameButton = useRef<HTMLButtonElement>(null)
   const returnFocusToRename = useRef(false)
   const navigate = useNavigate()
@@ -93,6 +101,12 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
     returnFocusToRename.current = false
     renameButton.current?.focus()
   }, [draft])
+
+  useEffect(() => {
+    if (newLevel !== null || !returnFocusToLevel.current) return
+    returnFocusToLevel.current = false
+    levelButton.current?.focus()
+  }, [newLevel])
 
   function stopRenaming() {
     returnFocusToRename.current = true
@@ -107,7 +121,7 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
     try {
       await request(`/jobs/${upload.id}`, { method: 'PATCH', json: { title: draft } })
       stopRenaming()
-      onRenamed()
+      onChanged()
     } catch (saveError) {
       setError((saveError as Error).message)
     } finally {
@@ -133,6 +147,21 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
     } catch (failure) {
       setDeleteError((failure as Error).message)
       setDeleting(false)
+    }
+  }
+
+  async function confirmLevel(level: number) {
+    setChangingLevel(true)
+    setLevelError('')
+    try {
+      await changeLevel(upload, level)
+      returnFocusToLevel.current = true
+      setNewLevel(null)
+      onChanged()
+    } catch (failure) {
+      setLevelError((failure as Error).message)
+    } finally {
+      setChangingLevel(false)
     }
   }
 
@@ -177,6 +206,11 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
         <button ref={renameButton} type="button" className="quiet compact song-action-lead" onClick={() => setDraft(displayName(upload))}>
           Rename
         </button>
+        {upload.status !== 'arranging' && (
+          <button ref={levelButton} type="button" className="quiet compact" onClick={() => { setLevelError(''); setNewLevel(upload.level) }}>
+            Change level
+          </button>
+        )}
         {STATUS[upload.status].canDelete && (
           <button type="button" className="quiet compact danger" onClick={() => { setDeleteError(''); setConfirmingDelete(true) }}>
             Delete
@@ -184,6 +218,21 @@ function SongHead({ upload, onRenamed }: { upload: Upload; onRenamed: () => void
         )}
       </div>
       {meta}
+      {newLevel !== null && (
+        <ConfirmDialog
+          message={`Arrange "${displayName(upload)}" at another level?`}
+          confirmLabel={newLevel === upload.level ? 'Pick another level' : `Arrange at level ${newLevel}`}
+          busy={changingLevel}
+          error={levelError}
+          onConfirm={() => confirmLevel(newLevel)}
+          onClose={() => setNewLevel(null)}
+          destructive={false}
+          canConfirm={newLevel !== upload.level}
+        >
+          <LevelPicker level={newLevel} onLevelChange={setNewLevel} />
+          {upload.status === 'ready' && <p className="hint">The new PDF, MIDI and MusicXML replace the ones you have now.</p>}
+        </ConfirmDialog>
+      )}
       {confirmingDelete && (
         <ConfirmDialog
           message={`Delete "${displayName(upload)}"? Its sheet music and files are removed for good.`}
@@ -227,7 +276,7 @@ export function Song() {
           <p className="notice">Loading...</p>
         ) : (
           <>
-            <SongHead upload={upload} onRenamed={reload} />
+            <SongHead upload={upload} onChanged={reload} />
             <SongBody upload={upload} onRetried={reload} />
           </>
         )}
