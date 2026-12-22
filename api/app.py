@@ -28,7 +28,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="ensheetify", lifespan=lifespan)
+app = FastAPI(title="Ensheetify", lifespan=lifespan)
 router = APIRouter(prefix="/api")
 
 

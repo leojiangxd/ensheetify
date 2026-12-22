@@ -98,7 +98,7 @@ export function Songs() {
 
   return (
     <>
-      <title>My songs - ensheetify</title>
+      <title>My songs - Ensheetify</title>
       <Header />
       <main className="songs wrap">
         <div className="songs-head">

@@ -1,6 +1,6 @@
-# ensheetify implementation plan
+# Ensheetify implementation plan
 
-Working spec for implementing ensheetify's next stages. Work through it one task at a time. Each task lists its goal, the files involved, steps, acceptance criteria and how to verify.
+Working spec for implementing Ensheetify's next stages. Work through it one task at a time. Each task lists its goal, the files involved, steps, acceptance criteria and how to verify.
 
 Product goal: **any audio** (pop, rock, vocal + guitar, orchestral, solo piano) → a **two-hand piano arrangement** at level 1–5, as MIDI, MusicXML and PDF. Input is not limited to piano.
 

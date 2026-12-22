@@ -28,7 +28,7 @@ export function Header() {
 
   return (
     <header className="site-header wrap">
-      <Link to="/" className="wordmark">ensheetify</Link>
+      <Link to="/" className="wordmark">Ensheetify</Link>
       {pathname === '/' && (
         <nav className="section-links" aria-label="Sections">
           {SECTION_LINKS.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}

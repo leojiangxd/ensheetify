@@ -208,7 +208,7 @@ export function Song() {
   const title = notFound ? 'Song not found' : upload ? `${STATUS[upload.status].label} - ${displayName(upload)}` : 'Song'
   return (
     <>
-      <title>{`${title} - ensheetify`}</title>
+      <title>{`${title} - Ensheetify`}</title>
       <Header />
       <main className="song wrap">
         {!notFound && <Link to="/songs" className="back">Back to My songs</Link>}

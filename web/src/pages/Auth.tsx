@@ -62,7 +62,7 @@ export function Auth({ mode }: { mode: Mode }) {
 
   return (
     <>
-      <title>{`${text.submit} - ensheetify`}</title>
+      <title>{`${text.submit} - Ensheetify`}</title>
       <Header />
       <main className="auth wrap">
         <div className="auth-copy">

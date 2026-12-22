@@ -1,8 +1,8 @@
-# ensheetify
+# Ensheetify
 
 Turn any song into a piano arrangement you can actually play.
 
-Upload an audio file or paste a YouTube link, pick a difficulty level, and ensheetify produces a two-hand piano arrangement with:
+Upload an audio file or paste a YouTube link, pick a difficulty level, and Ensheetify produces a two-hand piano arrangement with:
 
 - an in-browser player with a synced, scrolling score
 - a downloadable **MIDI** file
