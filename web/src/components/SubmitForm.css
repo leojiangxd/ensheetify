@@ -70,13 +70,11 @@
 .link-text {
   color: var(--ink);
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  text-decoration-line: underline;
 }
 
 .drop-target:hover .link-text {
-  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
 }
 
 .drop-name {

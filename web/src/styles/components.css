@@ -17,7 +17,7 @@
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
-  text-decoration: none;
+  text-decoration-line: none;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -78,9 +78,7 @@
 
 .quiet:hover {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  text-decoration-line: underline;
 }
 
 .quiet.danger:hover,
@@ -117,14 +115,8 @@
   color: var(--ink);
   font: inherit;
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  text-decoration-line: underline;
   cursor: pointer;
-}
-
-.link-button:hover {
-  text-decoration-thickness: 2px;
 }
 
 .lede {

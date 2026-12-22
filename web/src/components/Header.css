@@ -32,22 +32,19 @@ html:has(.section-links) {
   padding-block: var(--space-2);
   color: var(--ink-soft);
   font-size: var(--step--1);
-  text-decoration: none;
+  text-decoration-line: none;
 }
 
 :is(.section-links a, .header-link):hover {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
+  text-decoration-line: underline;
 }
 
 .header-link.active {
   color: var(--ink);
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-color: var(--brass);
   text-decoration-thickness: 2px;
-  text-underline-offset: 0.3em;
 }
 
 .header-end {

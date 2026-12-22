@@ -15,7 +15,7 @@ html {
   scrollbar-color: var(--rule-strong) var(--paper);
   accent-color: var(--ink);
   caret-color: var(--ink);
-  /* underlines run on under g and y; thickening on hover would otherwise open gaps around them */
+  /* underlines run on under g and y */
   text-decoration-skip-ink: none;
 }
 
@@ -79,14 +79,21 @@ dd {
   text-wrap: pretty;
 }
 
-a {
-  color: inherit;
+/* Every text link underlines the same way. Links that rest underlined rest faint, so all of them look alike on hover. */
+a,
+button,
+.link-text {
+  text-decoration-color: var(--rule-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.22em;
 }
 
-a:hover {
-  text-decoration-thickness: 2px;
+a {
+  color: inherit;
+}
+
+:is(a, button):hover {
+  text-decoration-color: currentColor;
 }
 
 :focus-visible {
