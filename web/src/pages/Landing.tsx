@@ -25,25 +25,23 @@ export function Landing() {
       <main>
         <section className="hero wrap" id="start">
           <div className="hero-copy">
-            <h1>Turn any song into a piano arrangement you can actually play.</h1>
+            <h1>Turn any song into piano sheet music.</h1>
             <p className="lede">
-              Not a raw transcription. The melody stays, the harmony is re-voiced for piano, and every bar is checked
-              to be playable by two hands at the level you choose.
+              ensheetify listens to a recording and writes the notes it hears for two hands, with the rhythm kept as
+              simple as the level you choose.
             </p>
           </div>
           <SubmitForm level={level} onLevelChange={setLevel} />
         </section>
 
         <section className="section level-guide wrap" id="levels" aria-labelledby="levels-title">
-          <h2 id="levels-title">Five levels, from first lessons to full voicings</h2>
-          <DataTable columns={['Level', 'Right hand', 'Left hand', 'Rhythm', 'Key', <span key="choose" className="visually-hidden">Choose</span>]}>
+          <h2 id="levels-title">Five levels, from quarter notes to triplets</h2>
+          <DataTable columns={['Level', 'Shortest notes', 'Triplets', <span key="choose" className="visually-hidden">Choose</span>]}>
             {LEVELS.map((option) => (
               <tr key={option.number} className={option.number === level ? 'is-current' : undefined}>
                 <th scope="row"><span className="level-number">{option.number}</span>{option.name}</th>
-                <td data-label="Right hand">{option.rightHand}</td>
-                <td data-label="Left hand">{option.leftHand}</td>
-                <td data-label="Rhythm">{option.rhythm}</td>
-                <td data-label="Key">{option.key}</td>
+                <td data-label="Shortest notes">{option.shortestNotes}</td>
+                <td data-label="Triplets">{option.triplets ? 'Yes' : 'No'}</td>
                 <td className="level-action">
                   <button type="button" className="secondary compact" onClick={() => chooseLevel(option.number)} disabled={option.number === level}>
                     {option.number === level ? 'Selected' : `Use level ${option.number}`}

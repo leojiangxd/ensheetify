@@ -45,7 +45,20 @@
   animation-delay: calc(var(--beat) * 600ms + var(--note) * 60ms);
 }
 
-.grand-staff.is-waiting .stem {
+.grand-staff .beam {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.grand-staff .tuplet {
+  fill: var(--ink);
+  font-family: var(--serif);
+  font-size: 12px;
+  font-style: italic;
+  text-anchor: middle;
+}
+
+.grand-staff.is-waiting :is(.stem, .beam) {
   stroke: var(--ink-soft);
 }
 
