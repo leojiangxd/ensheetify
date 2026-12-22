@@ -44,7 +44,7 @@ export function Header() {
             <button type="button" className="quiet compact" onClick={handleLogOut}>Log out</button>
           </>
         )}
-        {user === null && !onAuthPage && <Link to="/login" className="primary compact">Log in</Link>}
+        {user === null && !onAuthPage && <Link to="/login" className="secondary compact">Log in</Link>}
       </div>
       {error && <p className="error header-error" role="alert">{error}</p>}
     </header>

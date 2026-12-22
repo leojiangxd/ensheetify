@@ -27,4 +27,5 @@
 
 .level-summary strong {
   color: var(--ink);
+  font-weight: 600;
 }

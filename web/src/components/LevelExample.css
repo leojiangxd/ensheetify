@@ -1,6 +1,6 @@
 /* A full-width band of ink. On wide screens the music runs off its right edge, clipped there rather than scrolled to. */
 .level-example {
-  padding-block: var(--space-5) var(--space-7);
+  padding-block: var(--space-7);
   overflow-x: clip;
   background: var(--ink);
   color: var(--surface);

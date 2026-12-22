@@ -90,7 +90,7 @@
 
 .compact {
   min-height: var(--control-height-compact);
-  padding-inline: 0.875rem;
+  padding-inline: var(--space-4);
   font-size: var(--step--1);
 }
 
@@ -148,7 +148,7 @@
 .text-input {
   width: 100%;
   min-height: var(--control-height);
-  padding: 0.5rem 0.875rem;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius-control);
   background: var(--field);

@@ -19,7 +19,7 @@ export function Landing() {
       <main>
         <section className="hero wrap" id="start">
           <div className="hero-copy">
-            <h1>Turn any song into piano sheet music.</h1>
+            <h1>Turn any song into piano sheet music</h1>
             <p className="lede">
               Ensheetify listens to a recording and writes the notes it hears for two hands, with the rhythm kept as
               simple as the level you choose.
