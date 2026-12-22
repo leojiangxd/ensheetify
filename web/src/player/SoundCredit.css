@@ -1,5 +1,5 @@
 .sound-credit {
   margin-top: var(--space-3);
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
   font-size: var(--step--1);
 }

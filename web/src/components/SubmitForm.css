@@ -22,10 +22,10 @@
 .drop {
   display: grid;
   min-height: 4.5rem;
-  border: 1.5px dashed var(--rule-strong);
+  border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-control);
-  background: var(--field);
-  color: var(--ink-soft);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
   text-align: center;
   transition:
     border-color var(--duration-fast) var(--ease-out),
@@ -33,18 +33,18 @@
 }
 
 .drop:hover {
-  border-color: var(--ink-soft);
+  border-color: var(--color-text-muted);
 }
 
 .drop.is-dragging {
-  border-color: var(--brass);
-  background: var(--brass-wash);
+  border-color: var(--color-accent);
+  background: var(--color-accent-wash);
 }
 
 .drop.has-file {
   border-style: solid;
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .drop-target,
@@ -62,13 +62,13 @@
 }
 
 .drop input:focus-visible + .drop-target {
-  outline: 2px solid var(--brass);
+  outline: var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
 
 .link-text {
-  color: var(--ink);
+  color: var(--color-text);
   font-weight: 600;
   text-decoration-line: underline;
 }
@@ -100,7 +100,7 @@
   inset: auto auto 0 0;
   width: calc(var(--progress, 0) * 100%);
   height: 3px;
-  background: var(--brass);
+  background: var(--color-accent);
   transition: width var(--duration-fast) linear;
 }
 

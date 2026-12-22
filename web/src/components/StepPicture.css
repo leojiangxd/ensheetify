@@ -11,25 +11,25 @@
 }
 
 .step-picture :is(.wave, .beat, .middle-c) {
-  stroke: var(--ink);
+  stroke: var(--color-text);
   stroke-width: 2.5;
 }
 
 .step-picture .beat {
-  stroke: var(--rule-strong);
+  stroke: var(--color-border-strong);
   stroke-width: 1;
 }
 
 .step-picture .middle-c {
-  stroke: var(--ink);
+  stroke: var(--color-text);
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }
 
 .step-picture .played {
-  fill: var(--ink);
+  fill: var(--color-text);
 }
 
 .step-picture .played.right {
-  fill: var(--brass);
+  fill: var(--color-accent);
 }

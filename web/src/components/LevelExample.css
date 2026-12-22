@@ -1,12 +1,12 @@
 /* A full-width band of ink. */
 .level-example {
   padding-block: var(--space-7);
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--color-primary);
+  color: var(--color-surface);
 }
 
 .level-example :focus-visible {
-  outline-color: var(--brass-bright);
+  outline-color: var(--color-accent-inverse);
 }
 
 .level-example-head {
@@ -20,25 +20,25 @@
 
 .level-example .error {
   margin-bottom: var(--space-4);
-  color: var(--surface);
+  color: var(--color-surface);
 }
 
 .level-example .example-play {
   min-width: 10rem;
-  border-color: var(--brass-bright);
-  background: var(--brass-bright);
-  color: var(--ink);
+  border-color: var(--color-accent-inverse);
+  background: var(--color-accent-inverse);
+  color: var(--color-text);
 }
 
 .level-example .example-play:hover {
-  border-color: var(--surface);
-  background: var(--surface);
+  border-color: var(--color-surface);
+  background: var(--color-surface);
 }
 
 .level-example .example-staff {
-  --staff-ink: var(--surface);
-  --staff-lines: var(--on-ink-soft);
-  --staff-melody: var(--brass-bright);
+  --staff-ink: var(--color-surface);
+  --staff-lines: var(--color-text-muted-inverse);
+  --staff-melody: var(--color-accent-inverse);
 }
 
 .staff-narrow {
@@ -58,8 +58,8 @@
   display: grid;
   align-content: start;
   padding: var(--space-3) 0 var(--space-2);
-  border-top: 2px solid var(--ink-soft);
-  color: var(--on-ink-soft);
+  border-top: 2px solid var(--color-text-muted);
+  color: var(--color-text-muted-inverse);
   font-size: var(--step--1);
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
@@ -67,30 +67,31 @@
 
 .level-choice .level-number {
   font-size: var(--step-3);
-  line-height: 1.1;
+  line-height: var(--leading-tight);
 }
 
 .level-choice .level-name {
-  color: var(--surface);
+  color: var(--color-surface);
   font-size: var(--step-0);
   font-weight: 600;
 }
 
 .level-choice:hover {
-  border-color: var(--on-ink-soft);
+  border-color: var(--color-text-muted-inverse);
 }
 
 .level-choice:has(:checked) {
-  border-color: var(--brass-bright);
+  border-color: var(--color-accent-inverse);
 }
 
 .level-choice:has(:checked) .level-number {
-  color: var(--brass-bright);
+  color: var(--color-accent-inverse);
 }
 
 .level-choice:has(:focus-visible) {
-  outline: 2px solid var(--brass-bright);
-  outline-offset: 4px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-accent-inverse);
+  outline-offset: 2px;
 }
 
 .level-example-foot {
@@ -99,7 +100,7 @@
   justify-content: space-between;
   gap: var(--space-5) var(--space-7);
   margin-top: var(--space-6);
-  color: var(--on-ink-soft);
+  color: var(--color-text-muted-inverse);
   font-size: var(--step--1);
 }
 
@@ -109,12 +110,12 @@
 }
 
 .level-example .secondary {
-  border-color: var(--surface);
-  color: var(--surface);
+  border-color: var(--color-surface);
+  color: var(--color-surface);
 }
 
 .level-example .secondary:hover {
-  background: var(--ink-hover);
+  background: var(--color-primary-hover);
 }
 
 @media (max-width: 48rem) {

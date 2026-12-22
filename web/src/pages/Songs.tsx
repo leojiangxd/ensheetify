@@ -35,12 +35,12 @@ function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
     <div className="row-actions">
       {upload.status === 'ready' && (
         <>
-          <a href={fileUrl(upload, 'pdf')} download className="quiet compact row-action-lead" aria-label={forSong('PDF')}><DownloadIcon />PDF</a>
-          <a href={fileUrl(upload, 'midi')} download className="quiet compact row-action-lead" aria-label={forSong('MIDI')}><DownloadIcon />MIDI</a>
+          <a href={fileUrl(upload, 'pdf')} download className="quiet compact lead" aria-label={forSong('PDF')}><DownloadIcon />PDF</a>
+          <a href={fileUrl(upload, 'midi')} download className="quiet compact lead" aria-label={forSong('MIDI')}><DownloadIcon />MIDI</a>
         </>
       )}
       {upload.status === 'failed' && (
-        <button type="button" className="quiet compact row-action-lead" onClick={() => onRetry(upload)} aria-label={forSong('Try again')}>
+        <button type="button" className="quiet compact lead" onClick={() => onRetry(upload)} aria-label={forSong('Try again')}>
           Try again
         </button>
       )}
@@ -113,7 +113,7 @@ export function Songs() {
             onClick={() => setFormOpen(!showForm)}
           >
             Arrange a new song
-            <svg className="chevron" viewBox="0 0 16 16" aria-hidden="true">
+            <svg className="icon chevron" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 6l4 4 4-4" />
             </svg>
           </button>

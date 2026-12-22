@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { DownloadIcon } from '../components/DownloadIcon'
+import { Downloads } from '../components/Downloads'
 import { Header } from '../components/Header'
 import { EXAMPLE_SONG } from '../content'
 import { ScorePlayer } from '../player/ScorePlayer'
@@ -21,11 +21,7 @@ export function Example() {
             Nothing was corrected by hand.
           </p>
         </div>
-        <div className="downloads" role="group" aria-label="Download">
-          <a href={pdfUrl} download={`${name}.pdf`} className="secondary compact"><DownloadIcon />PDF</a>
-          <a href={midiUrl} download={`${name}.mid`} className="secondary compact"><DownloadIcon />MIDI</a>
-          <a href={musicxmlUrl} download={`${name}.musicxml`} className="secondary compact"><DownloadIcon />MusicXML</a>
-        </div>
+        <Downloads pdfUrl={pdfUrl} midiUrl={midiUrl} musicxmlUrl={musicxmlUrl} fileName={name} />
         <ScorePlayer songName={name} midiUrl={midiUrl} musicxmlUrl={musicxmlUrl} pdfUrl={pdfUrl} />
       </main>
     </>

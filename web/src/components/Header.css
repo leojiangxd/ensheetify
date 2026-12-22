@@ -10,7 +10,7 @@
 
 .wordmark {
   justify-self: start;
-  color: var(--ink);
+  color: var(--color-text);
   font-family: var(--serif);
   font-size: var(--step-1);
   font-style: italic;
@@ -30,20 +30,21 @@ html:has(.section-links) {
 .section-links a,
 .header-link {
   padding-block: var(--space-2);
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
   font-size: var(--step--1);
+  font-weight: 500;
   text-decoration-line: none;
 }
 
 :is(.section-links a, .header-link):hover {
-  color: var(--ink);
+  color: var(--color-text);
   text-decoration-line: underline;
 }
 
 .header-link.active {
-  color: var(--ink);
+  color: var(--color-text);
   text-decoration-line: underline;
-  text-decoration-color: var(--brass);
+  text-decoration-color: var(--color-accent);
   text-decoration-thickness: 2px;
 }
 
@@ -60,7 +61,7 @@ html:has(.section-links) {
   justify-self: end;
 }
 
-@media (max-width: 42rem) {
+@media (max-width: 48rem) {
   .site-header .section-links {
     display: none;
   }

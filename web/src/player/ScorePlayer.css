@@ -3,10 +3,8 @@
   --inset: var(--space-4);
   /* clip, not hidden: hidden would stop the transport from sticking */
   overflow: clip;
-  border: var(--border);
-  border-radius: calc(var(--radius-control) + var(--inset) + 1px);
-  background: var(--surface);
-  box-shadow: var(--shadow-sheet);
+  /* --inset is the transport's padding; the music runs to the sheet's edges */
+  padding: 0;
 }
 
 .transport {
@@ -20,7 +18,7 @@
   gap: var(--space-2) var(--space-3);
   padding: var(--inset);
   border-bottom: var(--border);
-  background: var(--surface);
+  background: var(--color-surface);
 }
 
 .play-button {
@@ -31,7 +29,7 @@
 
 .transport-time {
   min-width: 2.75rem;
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
   font-size: var(--step--1);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -76,19 +74,19 @@
 .seek-bar::-webkit-slider-runnable-track {
   height: var(--track-height);
   border-radius: var(--track-height);
-  background: linear-gradient(to right, var(--brass) var(--progress), var(--rule) var(--progress));
+  background: linear-gradient(to right, var(--color-accent) var(--progress), var(--color-border) var(--progress));
 }
 
 .seek-bar::-moz-range-track {
   height: var(--track-height);
   border-radius: var(--track-height);
-  background: var(--rule);
+  background: var(--color-border);
 }
 
 .seek-bar::-moz-range-progress {
   height: var(--track-height);
   border-radius: var(--track-height);
-  background: var(--brass);
+  background: var(--color-accent);
 }
 
 /* The native thumb stays for dragging, at the dot's size, but invisible; .seek-dot is what shows. */
@@ -115,7 +113,7 @@
   width: var(--dot-size);
   height: var(--dot-size);
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--color-primary);
   pointer-events: none;
   transition: scale var(--duration-fast) var(--ease-out);
 }
@@ -126,7 +124,7 @@
 }
 
 .seek-bar:disabled + .seek-dot {
-  background: var(--rule-strong);
+  background: var(--color-border-strong);
 }
 
 /* the ring goes round the dot, not the input's 44px hit area */
@@ -135,11 +133,12 @@
 }
 
 .seek-bar:focus-visible + .seek-dot {
-  outline: 2px solid var(--brass);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* margin rather than padding, so the element's width is exactly the width the score is laid out for */
+/* margin rather than padding, so the element's width is exactly the width the score is laid out for; narrower than
+   --inset-sheet on phones, where the notation needs the room */
 .score-pages {
   margin: clamp(0.75rem, 3vw, 2rem);
 }
@@ -148,23 +147,23 @@
   display: block;
   width: 100%;
   height: auto;
-  color: var(--ink);
+  color: var(--color-text);
   fill: currentColor;
 }
 
 /* A note lights brass and a touch heavier the moment it sounds, then fades back like a released key. */
 .score-page .note {
-  transition: color 400ms var(--ease-out);
+  transition: color var(--duration-slow) var(--ease-out);
 }
 
 .score-page .note.is-sounding {
-  color: var(--brass);
+  color: var(--color-accent);
   stroke-width: 40px;
   transition-duration: 0s;
 }
 
 .score-page .bar-band {
-  fill: var(--brass-wash);
+  fill: var(--color-accent-wash);
 }
 
 .score-loading {
@@ -173,18 +172,18 @@
   justify-items: center;
   gap: var(--space-2);
   min-height: min(60vh, 32rem);
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
 }
 
 .score-loading a {
-  color: var(--ink);
+  color: var(--color-text);
 }
 
 .score-pdf {
   display: block;
   width: 100%;
   height: min(85vh, 72rem);
-  background: var(--field);
+  background: var(--color-surface);
 }
 
 /* Phones: the times move under the seek bar, so the bar gets the width a precise drag needs. */
@@ -201,12 +200,13 @@
   }
 
   .seek-bar {
+    /* with the times under it, still a 32px target in a two-line transport */
     height: 2rem;
   }
 
   .transport-time {
     min-width: 0;
-    line-height: 1.2;
+    line-height: var(--leading-snug);
   }
 
   .elapsed {

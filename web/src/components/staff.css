@@ -1,0 +1,48 @@
+/* Every drawn grand staff. Colours come from these properties, so the same staff prints on paper and on the ink band. */
+.staff {
+  --staff-ink: var(--color-text);
+  --staff-lines: var(--color-text-muted);
+  --staff-melody: var(--color-accent);
+
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.staff :is(.brace, .clef, .tuplet) {
+  fill: var(--staff-ink);
+}
+
+.staff .lines line {
+  stroke: var(--staff-lines);
+  stroke-width: 1;
+  /* stays 1 screen pixel when the score is scaled down */
+  vector-effect: non-scaling-stroke;
+}
+
+/* Font sizes and stroke widths here are in the drawing's own units, so they scale with it. */
+.staff .clef {
+  font-family: var(--music);
+  font-size: 46px;
+}
+
+.staff .clef-bass {
+  font-size: 40px;
+}
+
+.staff .stem {
+  stroke: var(--staff-ink);
+  stroke-width: 1.3;
+}
+
+.staff .beam {
+  stroke: var(--staff-ink);
+  stroke-width: 4;
+}
+
+.staff .tuplet {
+  font-family: var(--serif);
+  font-size: 12px;
+  font-style: italic;
+  text-anchor: middle;
+}

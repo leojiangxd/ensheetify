@@ -6,12 +6,12 @@
 
 .back {
   align-self: flex-start;
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
   font-size: var(--step--1);
 }
 
 .back:hover {
-  color: var(--ink);
+  color: var(--color-text);
 }
 
 .song > h1 {
@@ -35,15 +35,16 @@
    is too long for the heading's two lines; the field shows all of it. */
 .song-title {
   grid-area: title;
-  margin: 0 calc(-0.5rem - 1px);
-  padding: 0.25rem 0.5rem;
+  margin: 0 calc(-1 * var(--space-2) - 1px);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  color: var(--ink);
+  color: var(--color-text);
   font-family: var(--serif);
   font-size: var(--step-3);
   font-weight: 600;
-  line-height: 1.3;
+  /* looser than other page titles: the two-line cut below needs room for accents */
+  line-height: var(--leading-snug);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -64,19 +65,18 @@
 .rename-field {
   display: block;
   min-width: 0;
-  border-color: var(--rule-strong);
-  background: var(--field);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
   resize: none;
   field-sizing: content;
 }
 
 .rename-field:focus-visible {
-  border-color: var(--ink);
-  outline-offset: 1px;
+  border-color: var(--color-primary);
 }
 
 .rename-field[aria-invalid='true'] {
-  border-color: var(--error);
+  border-color: var(--color-danger);
 }
 
 .song-actions {
@@ -85,12 +85,6 @@
   gap: var(--space-1);
   /* the buttons are taller than the details; keep the line as tight as its text */
   margin-block: calc(-1 * var(--space-2));
-}
-
-/* Save leads while renaming; the other actions stay quiet grey. */
-.song-action-lead {
-  color: var(--ink);
-  font-weight: 600;
 }
 
 /* line the last button's text up with the column edge, as its padding would leave it short */
@@ -105,7 +99,7 @@
 .example-head p {
   max-width: 40em;
   margin-top: var(--space-2);
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
 }
 
 .song-meta {
@@ -120,22 +114,15 @@
 .song-meta div {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .song-meta dt {
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
 }
 
 .song-head-error {
   grid-area: error;
-}
-
-.downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
 }
 
 .waiting-panel {
@@ -150,7 +137,7 @@
   max-width: 30ch;
   font-family: var(--serif);
   font-size: var(--step-1);
-  line-height: 1.4;
+  line-height: var(--leading-snug);
 }
 
 .failed-panel,
@@ -162,29 +149,17 @@
   gap: var(--space-4);
 }
 
-.notice:is(.failed-panel, .not-found) {
-  --inset: var(--space-5);
-  border-radius: calc(var(--radius-control) + var(--inset) + 1px);
-}
-
-.notice.failed-panel {
-  color: var(--ink);
-}
-
 .failed-panel .error {
   flex-basis: 100%;
 }
 
 .not-found {
   margin-top: var(--space-5);
+  color: var(--color-text-muted);
 }
 
 .song > .notice {
   margin-top: var(--space-5);
-}
-
-.song-head + .notice {
-  margin-top: 0;
 }
 
 @media (max-width: 40rem) {

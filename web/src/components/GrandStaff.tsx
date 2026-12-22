@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { LEVELS } from '../content'
 import { BASS_BOTTOM, BASS_CLEF, BRACE_PATH, LINE_GAP, STAFF_LEFT, TREBLE_BOTTOM, TREBLE_CLEF } from './staff'
+import './staff.css'
 import './GrandStaff.css'
 
 // A grand staff is the two five-line staves of piano music: treble (right hand) above bass (left hand), joined by a brace.
@@ -67,7 +68,7 @@ export function GrandStaff({ level, waiting = false }: { level: number; waiting?
   const label = `Example bar at level ${level}: ${shortestNotes.toLowerCase()}${triplets ? ' and triplets' : ''}`
   return (
     <svg
-      className={waiting ? 'grand-staff is-waiting' : 'grand-staff'}
+      className={waiting ? 'staff grand-staff is-waiting' : 'staff grand-staff'}
       viewBox="0 0 340 180"
       {...(waiting ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
     >

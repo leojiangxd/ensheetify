@@ -286,7 +286,7 @@ export function ScorePlayer({ songName, midiUrl, musicxmlUrl, pdfUrl }: ScorePla
   const dotOffset = Math.round(dotCssLeft * pixelRatio) / pixelRatio - seekGeometry.left
   return (
     <>
-      <div className="score-sheet">
+      <div className="sheet score-sheet">
         <div ref={transport} className="transport">
           <button
             type="button"

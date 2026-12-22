@@ -1,5 +1,6 @@
 import { QUARTERS_PER_BAR, type ExampleNote } from '../example'
 import { BASS_BOTTOM, BASS_CLEF, BRACE_PATH, LINE_GAP, STAFF_LEFT, TREBLE_BOTTOM, TREBLE_CLEF } from './staff'
+import './staff.css'
 import './ExampleStaff.css'
 
 const FIRST_NOTE_X = 96
@@ -95,7 +96,7 @@ export function ExampleStaff({ notes, startBar, endBar, width, soundingAt = null
     quarters.map((quarter) => notes.filter((note) => note.hand === hand && Math.floor(note.start) === quarter))
   )).filter((beatNotes) => beatNotes.length > 0)
   return (
-    <svg className="example-staff" viewBox={`0 0 ${width} 180`} aria-hidden="true">
+    <svg className="staff example-staff" viewBox={`0 0 ${width} 180`} aria-hidden="true">
       <path className="brace" d={BRACE_PATH} />
       <g className="lines">
         {[TREBLE_BOTTOM, BASS_BOTTOM].flatMap((bottom) => [0, 1, 2, 3, 4].map((line) => bottom - line * LINE_GAP)).map((y) => (

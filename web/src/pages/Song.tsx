@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Link, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DownloadIcon } from '../components/DownloadIcon'
+import { Downloads } from '../components/Downloads'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
 import { LevelPicker } from '../components/LevelPicker'
@@ -44,7 +44,7 @@ function FailedPanel({ upload, onRetried }: { upload: Upload; onRetried: () => v
   }
 
   return (
-    <div className="notice failed-panel">
+    <div className="sheet failed-panel">
       <p>{upload.error ?? 'Arranging this song failed.'}</p>
       <button type="button" className="primary" onClick={retry} disabled={busy}>Try again</button>
       {error && <p className="error" role="alert">{error}</p>}
@@ -66,11 +66,7 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
   if (upload.status === 'failed') return <FailedPanel upload={upload} onRetried={onRetried} />
   return (
     <>
-      <div className="downloads" role="group" aria-label="Download">
-        <a href={fileUrl(upload, 'pdf')} download className="secondary compact"><DownloadIcon />PDF</a>
-        <a href={fileUrl(upload, 'midi')} download className="secondary compact"><DownloadIcon />MIDI</a>
-        <a href={fileUrl(upload, 'musicxml')} download className="secondary compact"><DownloadIcon />MusicXML</a>
-      </div>
+      <Downloads pdfUrl={fileUrl(upload, 'pdf')} midiUrl={fileUrl(upload, 'midi')} musicxmlUrl={fileUrl(upload, 'musicxml')} />
       <ScorePlayer
         key={upload.level}
         songName={displayName(upload)}
@@ -200,7 +196,7 @@ function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void
         />
         {meta}
         <div className="song-actions">
-          <button type="submit" className="quiet compact song-action-lead" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+          <button type="submit" className="quiet compact lead" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
           <button type="button" className="quiet compact" onClick={stopRenaming}>Cancel</button>
         </div>
         {error && <p className="error song-head-error" id="song-title-error" role="alert">{error}</p>}
@@ -273,7 +269,7 @@ export function Song() {
         {notFound ? (
           <>
             <h1>Song not found</h1>
-            <div className="notice not-found">
+            <div className="sheet not-found">
               <p>This song doesn't exist or was removed. Pick one from My songs.</p>
               <Link to="/songs" className="secondary">Back to My songs</Link>
             </div>

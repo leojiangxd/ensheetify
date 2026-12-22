@@ -35,7 +35,7 @@ export function ConfirmDialog({
   }, [])
 
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby={messageId} onClose={onClose}>
+    <dialog ref={dialog} className="sheet dialog" aria-labelledby={messageId} onClose={onClose}>
       <p id={messageId} className="dialog-message">{message}</p>
       {children}
       {error && <p className="error dialog-error" role="alert">{error}</p>}

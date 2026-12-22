@@ -22,15 +22,15 @@
   position: absolute;
   inset: var(--inset) auto var(--inset) var(--inset);
   width: calc(20% - 2 * var(--inset));
-  border-radius: calc(var(--radius-control) - 1px - var(--inset));
-  background: var(--ink);
+  border-radius: var(--radius-inner);
+  background: var(--color-primary);
   translate: calc((var(--level) - 1) * (100% + 2 * var(--inset)));
-  transition: translate var(--duration) ease-in-out;
+  transition: translate var(--duration) var(--ease-move);
 }
 
 .level-picker .segment {
   position: relative;
-  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration) ease-in-out;
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration) var(--ease-move);
 }
 
 .level-picker .segment:has(:checked) {
@@ -46,11 +46,11 @@
 
 .level-summary {
   min-height: 3em;
-  color: var(--ink-soft);
+  color: var(--color-text-muted);
   font-size: var(--step--1);
 }
 
 .level-summary strong {
-  color: var(--ink);
+  color: var(--color-text);
   font-weight: 600;
 }

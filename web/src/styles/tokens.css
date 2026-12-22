@@ -1,39 +1,45 @@
 /*
+  The design system's values; docs/design-system.md says when to use each one.
   Warm sheet paper, navy ink, brass for structure (focus, current marks, melody notes, progress).
 
   WCAG 2 contrast, measured with the relative-luminance formula. Text needs 4.5:1; field borders,
-  focus rings and status marks need 3:1. --rule is decorative only and never the sole edge of a control.
+  focus rings and status marks need 3:1. border is decorative only and never the sole edge of a control.
 
-    ink          on paper 13.91, surface 15.15, field 15.69, paper-deep 12.60, brass-wash 13.10
-    ink-soft     on paper 6.35,  surface 6.92,  field 7.17,  paper-deep 5.76,  brass-wash 5.98
-    placeholder  on field 4.92
-    brass-text   on paper 5.67,  surface 6.17,  paper-deep 5.13, brass-wash 5.34
-    error        on paper 6.39,  surface 6.96,  field 7.21,  paper-deep 5.79
-    surface      on ink 15.15,   ink-hover 11.48, ink-soft 6.92, error 6.96 (text on filled buttons)
-    rule-strong  against surface 3.64, paper 3.34, field 3.77, paper-deep 3.02, brass-wash 3.14 (field borders)
-    brass        against paper 3.77, surface 4.11, field 4.26, paper-deep 3.42, brass-wash 3.55, ink 3.69
-                 (focus ring, current-page rule, status and melody marks)
-    rule         against paper 1.39 (hairlines between rows, decorative)
-    on-ink-soft  on ink 8.50, ink-hover 6.44 (text on the ink band)
-    brass-bright on ink 8.43, ink-hover 6.39 (melody notes, focus and current marks on the ink band)
+    text                on background 13.91, surface 15.15, surface-hover 12.60, accent-wash 13.10, accent-inverse 8.43
+    text-muted          on background 6.35,  surface 6.92,  surface-hover 5.76,  accent-wash 5.98
+    placeholder         on surface 4.75
+    accent-text         on background 5.67,  surface 6.17,  surface-hover 5.13,  accent-wash 5.34
+    danger              on background 6.39,  surface 6.96,  surface-hover 5.79
+    surface             on primary 15.15,    primary-hover 11.48, text-muted 6.92, danger 6.96 (text on filled buttons)
+    border-strong       against background 3.34, surface 3.64, surface-hover 3.02, accent-wash 3.14 (field borders)
+    accent              against background 3.77, surface 4.11, surface-hover 3.42, accent-wash 3.55, primary 3.69
+                        (focus ring, current-page rule, status and melody marks)
+    border              against background 1.39 (hairlines, decorative)
+    text-muted-inverse  on primary 8.50, primary-hover 6.44 (text on the ink band)
+    accent-inverse      on primary 8.43, primary-hover 6.39 (melody notes, focus and current marks on the ink band)
 */
 :root {
-  --paper: #f4efe5;
-  --paper-deep: #ebe4d6;
-  --surface: #fbf9f4;
-  --field: #fffdf9;
-  --ink: #18213a;
-  --ink-hover: #2a3555;
-  --ink-soft: #50566b;
-  --placeholder: #6a6f80;
-  --rule: #d6ccb9;
-  --rule-strong: #8c8170;
-  --brass: #9a7328;
-  --brass-text: #7a5814;
-  --brass-wash: #f3e8cf;
-  --brass-bright: #e0b75f;
-  --on-ink-soft: #b7bdcf;
-  --error: #a3262a;
+  --color-background: #f4efe5;
+  --color-surface: #fbf9f4;
+  --color-surface-hover: #ebe4d6;
+  --color-text: #18213a;
+  --color-text-muted: #50566b;
+  --color-text-muted-inverse: #b7bdcf;
+  --color-placeholder: #6a6f80;
+  --color-border: #d6ccb9;
+  --color-border-strong: #8c8170;
+  --color-primary: var(--color-text);
+  --color-primary-hover: #2a3555;
+  --color-accent: #9a7328;
+  --color-accent-text: #7a5814;
+  --color-accent-wash: #f3e8cf;
+  --color-accent-inverse: #e0b75f;
+  --color-success: var(--color-text-muted);
+  --color-warning: var(--color-accent-text);
+  --color-danger: #a3262a;
+  /* The same tint twice: over the page, and mixed solid for the scrollbar gutter that a backdrop can't cover. */
+  --color-backdrop: color-mix(in srgb, var(--color-text) 42%, transparent);
+  --color-backdrop-gutter: color-mix(in srgb, var(--color-text) 42%, var(--color-background));
 
   --serif: 'Literata', 'Noto Serif SC', 'Noto Serif KR', Georgia, serif;
   --sans: 'Schibsted Grotesk', system-ui, sans-serif;
@@ -47,6 +53,10 @@
   --step-3: 2.25rem;
   --step-display: clamp(2.75rem, 1.5rem + 4.4vw, 5rem);
 
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-body: 1.5;
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -55,20 +65,29 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4.5rem;
-  --space-9: 6rem;
+  /* off the scale: 16px crowds the page edge on phones and 24px narrows the score */
+  --page-margin: 1.25rem;
 
   /* Nested corners share a centre: outer radius = inner radius + the gap between them. A box that holds controls sets
-     --inset, its padding on all four sides, and adds it (and its 1px border) to --radius-control. */
+     --inset, its padding on all four sides; .sheet adds it (and its 1px border) to --radius-control. */
   --radius-control: 12px;
+  --inset-control: 4px;
+  --radius-inner: calc(var(--radius-control) - 1px - var(--inset-control));
+  /* boxes with only text by their edges, so no corner to follow; the full concentric radius would make a short one a pill */
+  --radius-box: 24px;
   --inset-sheet: clamp(1.5rem, 3vw, 2rem);
-  --border: 1px solid var(--rule);
+  --border: 1px solid var(--color-border);
+  --focus-ring: 2px solid var(--color-accent);
   --shadow-sheet: 0 1px 2px rgb(24 33 58 / 0.06), 0 12px 32px -16px rgb(24 33 58 / 0.22);
   --shadow-raised: 0 2px 4px rgb(24 33 58 / 0.08), 0 24px 48px -16px rgb(24 33 58 / 0.32);
 
   --control-height: 2.75rem;
   --control-height-compact: 2.25rem;
+  --icon-size: 1rem;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-move: ease-in-out;
   --duration-fast: 150ms;
   --duration: 250ms;
+  --duration-slow: 400ms;
 }
