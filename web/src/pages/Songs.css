@@ -53,12 +53,14 @@
 }
 
 .song-item {
+  --inset: var(--space-5);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-6);
-  padding: var(--space-4) var(--space-5);
+  /* only text inside, so no corner to follow; the full concentric radius would make a short row a pill */
+  border-radius: calc(2 * var(--radius-control));
   transition: border-color var(--duration-fast) var(--ease-out);
 }
 
@@ -124,7 +126,6 @@
 @media (max-width: 40rem) {
   .song-item {
     grid-template-columns: minmax(0, 1fr);
-    padding-inline: var(--space-4);
   }
 
   .row-actions > .quiet:first-child {

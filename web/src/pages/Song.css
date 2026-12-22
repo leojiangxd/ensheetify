@@ -162,6 +162,11 @@
   gap: var(--space-4);
 }
 
+.notice:is(.failed-panel, .not-found) {
+  --inset: var(--space-5);
+  border-radius: calc(var(--radius-control) + var(--inset) + 1px);
+}
+
 .notice.failed-panel {
   color: var(--ink);
 }

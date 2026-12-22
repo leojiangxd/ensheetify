@@ -61,11 +61,12 @@
 /* A full-height target inside the field, at least 24px by 24px as WCAG 2.5.8 asks. */
 .password-toggle {
   position: absolute;
-  inset: 0.25rem 0.25rem 0.25rem auto;
+  --inset: 4px;
+  inset: var(--inset) var(--inset) var(--inset) auto;
   min-width: 3.75rem;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: calc(var(--radius-control) - 1px);
+  border-radius: calc(var(--radius-control) - var(--inset));
   background: transparent;
   color: var(--ink);
   font: inherit;

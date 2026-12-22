@@ -115,7 +115,7 @@
 @container submit (min-width: 44rem) {
   .submit-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: var(--space-7);
+    column-gap: var(--inset);
   }
 
   .submit-error {
