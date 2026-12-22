@@ -16,7 +16,9 @@ def download(url: str, file_name: str, size: str) -> Path:
     if not archive.is_file():
         DOWNLOADS.mkdir(parents=True, exist_ok=True)
         print(f"downloading {url} ({size})")
-        urllib.request.urlretrieve(url, archive)
+        partial = archive.with_name(f"{file_name}.part")  # an interrupted download must not pass for the archive
+        urllib.request.urlretrieve(url, partial)
+        partial.replace(archive)
     return archive
 
 

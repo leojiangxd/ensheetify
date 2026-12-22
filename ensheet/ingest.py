@@ -1,6 +1,5 @@
 """Ingest: decode any audio file to the mono WAV the later stages read."""
 import subprocess
-import tempfile
 from pathlib import Path
 
 MAX_DURATION_SECONDS = 600  # README: 10-minute audio limit
@@ -11,13 +10,15 @@ class AudioTooLongError(ValueError):
     pass
 
 
-def decode(audio_path: Path) -> Path:
-    """Decode any ffmpeg-readable file to a mono WAV in a temp dir."""
+def decode(audio_path: Path, out_dir: Path) -> Path:
+    """Decode any ffmpeg-readable file to a mono WAV, out_dir/audio.wav."""
     import soundfile
 
-    wav_path = Path(tempfile.mkdtemp()) / "audio.wav"
+    wav_path = out_dir / "audio.wav"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-i", str(audio_path), "-ac", "1", "-ar", str(SAMPLE_RATE), str(wav_path)],
+        # one second past the limit is enough to refuse a longer file without unpacking hours of it
+        ["ffmpeg", "-v", "error", "-y", "-i", str(audio_path), "-t", str(MAX_DURATION_SECONDS + 1),
+         "-ac", "1", "-ar", str(SAMPLE_RATE), str(wav_path)],
         check=True,
     )
     if soundfile.info(str(wav_path)).duration > MAX_DURATION_SECONDS:

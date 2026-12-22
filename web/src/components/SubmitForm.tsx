@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ApiError, postWithProgress } from '../api'
+import { ApiError, postWithProgress, request } from '../api'
 import type { AuthState } from '../auth'
 import { LEVELS } from '../content'
 import { useSession } from '../session'
@@ -97,6 +97,7 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
       if (problem) return setError(problem)
       // check the session first, so a guest doesn't upload a whole file only to be turned away
       if (user === null) return sendToAuth('/register')
+      if (file) await request('/auth/me')
       const form = new FormData()
       form.set('level', String(level))
       if (title.trim()) form.set('title', title.trim())
@@ -185,7 +186,7 @@ export function SubmitForm({ level, onLevelChange }: { level: number; onLevelCha
             ))}
           </div>
           <p className="level-summary" aria-live="polite">
-            <strong>{levelInfo.name}.</strong> Right hand: {levelInfo.rightHand.toLowerCase()}. Left hand: {levelInfo.leftHand.toLowerCase()}.
+            <strong>{levelInfo.name}.</strong> Shortest notes: {levelInfo.shortestNotes.toLowerCase()}, {levelInfo.triplets ? 'with' : 'without'} triplets.
           </p>
           <GrandStaff level={level} />
         </fieldset>

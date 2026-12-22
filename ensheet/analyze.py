@@ -77,10 +77,10 @@ def analyze(wav_path: Path, notes=None, beats=None, downbeats=None, separation: 
             source_path: Path | None = None) -> Analysis:
     """Transcribe and track beats. Passing notes, beats or downbeats skips that stage: eval.ablate feeds in the
     truth's, to see how much of the error each stage causes. Separation splits source_path (the original, stereo)
-    when given."""
+    when given, and writes the stems next to wav_path."""
     stems = melody = None
     if notes is None:
-        stem_paths = separate(source_path or wav_path, separation) if separation else [wav_path]
+        stem_paths = separate(source_path or wav_path, separation, wav_path.parent) if separation else [wav_path]
         stems = {path.stem: merge_retriggers(transcribe(path)) for path in stem_paths}
         notes = heard_notes(stems) if separation else stems[wav_path.stem]
         vocals_path = next((path for path in stem_paths if path.stem == "vocals"), None)

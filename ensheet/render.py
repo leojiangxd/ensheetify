@@ -2,9 +2,11 @@
 bar), optionally arrange (ensheet.arrange), quantize (snap each note's start and end to a grid of allowed positions
 between beats), detect the key and export MusicXML, MIDI and PDF."""
 import functools
+import os
 import re
 import tempfile
 from fractions import Fraction
+from html import escape, unescape
 from pathlib import Path
 
 import numpy as np
@@ -41,13 +43,20 @@ MAX_BEAT_OFFSET = 0.12
 # right meter and no duple song comes out triple, against 17 for always-4/4. Under MIN_DOWNBEATS: 4/4.
 MIN_DOWNBEATS = 4
 METER_WINDOW_BEATS = 12
+MAX_BEAT_SECONDS = 16.0  # a MIDI tempo holds at most ~16.7 s per beat
+PRINTED_TEXT_WIDTH = 19000  # an A4 page between its margins (see engrave_pdf), in Verovio's SVG units
+# The PDF's built-in Times has only Western European letters; this font covers most other scripts.
+# shortcut: one font without shaping, so Arabic, Hebrew, Thai or some Vietnamese letters may print wrong; upgrade with a
+# text-shaping renderer when songs in those scripts matter.
+FALLBACK_FONT = "DroidSansFallback"
+FALLBACK_FONT_PATH = Path(__file__).parent / "fonts" / "DroidSansFallbackFull.ttf"
 MUSIC_TEXT_PATTERN = r'<text ([^>]*)>((?:(?!</text>).)*?font-family="Leipzig"(?:(?!</text>).)*)</text>'
 
 
 def render(analysis: Analysis, out_dir: Path, output_name: str, grid_subdivision: int = 16, tuplets: bool = True,
            title: str | None = None, arrange: bool = False) -> list[Path]:
     notes = analysis.notes
-    beat_times = extend_beats_back(analysis.beats, min((start for start, _, _, _ in notes), default=0.0))
+    beat_times = extend_beats_back(fill_long_beat_gaps(analysis.beats), min((start for start, _, _, _ in notes), default=0.0))
     beat_times = align_beats(notes, beat_times, grid_subdivision, tuplets)
     bar_beats, pickup_beats = infer_meter(analysis.downbeats, beat_times)
     right_hand = None
@@ -58,6 +67,20 @@ def render(analysis: Analysis, out_dir: Path, output_name: str, grid_subdivision
     score = quantize(notes, beat_times, grid_subdivision, tuplets, bar_beats, pickup_beats, right_hand)
     apply_key(score)
     return export(score, out_dir, output_name, beat_times, title)
+
+
+def fill_long_beat_gaps(beat_times: np.ndarray) -> np.ndarray:
+    """Put evenly spaced beats, about the median beat apart, into gaps longer than MAX_BEAT_SECONDS: the tracker finds
+    none in a long silence, and the MIDI can't hold a beat that long."""
+    gaps = np.diff(beat_times)
+    if gaps.max() <= MAX_BEAT_SECONDS:
+        return beat_times
+    median_gap = float(np.median(gaps))
+    filled = [beat_times[:1]]
+    for start, end, gap in zip(beat_times[:-1], beat_times[1:], gaps):
+        beat_count = max(round(gap / median_gap), int(np.ceil(gap / MAX_BEAT_SECONDS))) if gap > MAX_BEAT_SECONDS else 1
+        filled.append(np.linspace(start, end, beat_count + 1)[1:])
+    return np.concatenate(filled)
 
 
 def extend_beats_back(beat_times: np.ndarray, first_note_seconds: float) -> np.ndarray:
@@ -298,17 +321,36 @@ def export(score: stream.Score, out_dir: Path, output_name: str, beat_times, tit
     The MIDI gets a tempo change per beat (beat_times) so it follows the performance while holding
     exactly the sheet's notes; the sheet keeps its single tempo marking.
     """
-    import verovio
-    from reportlab.graphics import renderPDF
-    from reportlab.pdfgen import canvas
-    from svglib.svglib import svg2rlg
-
     out_dir.mkdir(parents=True, exist_ok=True)
     score.metadata = metadata.Metadata(title=title or output_name, composer="")
     musicxml_path = Path(score.write("musicxml", fp=out_dir / f"{output_name}.musicxml"))
     midi_path = Path(score.write("midi", fp=out_dir / f"{output_name}.mid"))
     write_tempo_map(midi_path, beat_times, float(score.highestTime))
     pdf_path = out_dir / f"{output_name}.pdf"
+    engrave_pdf(musicxml_path, pdf_path, title or output_name)
+    return [midi_path, musicxml_path, pdf_path]
+
+
+def retitle(out_dir: Path, output_name: str, title: str) -> None:
+    """Give an exported song another title: in the MusicXML, and in a PDF engraved again from it. The MIDI has none."""
+    musicxml_path = out_dir / f"{output_name}.musicxml"
+    musicxml = re.sub(r"<(work-title|movement-title)>.*?</\1>", lambda match: f"<{match[1]}>{escape(title, quote=False)}</{match[1]}>",
+                      musicxml_path.read_text(encoding="utf-8"), flags=re.S)
+    # written aside and moved into place, so a failure or a download meanwhile never sees half a file
+    with tempfile.TemporaryDirectory(dir=out_dir) as work_dir:
+        new_musicxml_path, new_pdf_path = Path(work_dir) / musicxml_path.name, Path(work_dir) / f"{output_name}.pdf"
+        new_musicxml_path.write_text(musicxml, encoding="utf-8")
+        engrave_pdf(new_musicxml_path, new_pdf_path, title)
+        os.replace(new_pdf_path, out_dir / new_pdf_path.name)
+        os.replace(new_musicxml_path, musicxml_path)
+
+
+def engrave_pdf(musicxml_path: Path, pdf_path: Path, title: str) -> None:
+    """Draw the MusicXML as sheet music; title only names the PDF document, the printed one is the MusicXML's."""
+    import verovio
+    from reportlab.graphics import renderPDF
+    from reportlab.pdfgen import canvas
+    from svglib.svglib import svg2rlg
 
     toolkit = verovio.toolkit()
     # 10 mm on every side of A4; Verovio's default is 5 mm
@@ -317,7 +359,7 @@ def export(score: stream.Score, out_dir: Path, output_name: str, beat_times, tit
     if not toolkit.loadFile(str(musicxml_path)):
         raise RuntimeError("verovio could not load the MusicXML")
     pdf_canvas = canvas.Canvas(str(pdf_path))
-    pdf_canvas.setTitle(title or output_name)
+    pdf_canvas.setTitle(title)
     with tempfile.TemporaryDirectory() as tmp_dir:
         for page_number in range(1, toolkit.getPageCount() + 1):
             svg_path = Path(tmp_dir) / f"{page_number}.svg"
@@ -336,7 +378,6 @@ def export(score: stream.Score, out_dir: Path, output_name: str, beat_times, tit
             renderPDF.draw(drawing, pdf_canvas, 0, 0)
             pdf_canvas.showPage()
     pdf_canvas.save()
-    return [midi_path, musicxml_path, pdf_path]
 
 
 def write_tempo_map(midi_path: Path, beat_times, quarter_count: float) -> None:
@@ -353,7 +394,7 @@ def write_tempo_map(midi_path: Path, beat_times, quarter_count: float) -> None:
     beat_lengths = np.diff(beat_times)[: int(np.ceil(quarter_count))]
     lead_in = []
     if beat_times[0] >= 0.001:  # not float dust like 2e-17 from align_beats, which would give a tempo of 0
-        lead_in_quarters = int(np.ceil(beat_times[0] / 16))  # a MIDI tempo holds at most ~16.7 s per quarter
+        lead_in_quarters = int(np.ceil(beat_times[0] / MAX_BEAT_SECONDS))
         lead_in = [(quarter * ticks_per_beat, mido.MetaMessage("set_tempo", tempo=round(beat_times[0] / lead_in_quarters * 1e6)))
                    for quarter in range(lead_in_quarters)]
         tick_shift = lead_in_quarters * ticks_per_beat
@@ -394,8 +435,40 @@ def _flatten_text(match: re.Match) -> str:
     for name, value in re.findall(r'\b(x|y|text-anchor)="([^"]*)"', text_element):
         attributes.setdefault(name, value)  # first occurrence wins
     attribute_str = " ".join(f'{name}="{value}"' for name, value in attributes.items())
-    text = "".join(content for _, content in tspans).strip()  # already XML-escaped by Verovio
-    return f'<text {attribute_str} font-size="{tspans[0][0]}">{text}</text>'
+    font_size = tspans[0][0]
+    text = unescape("".join(content for _, content in tspans)).strip()
+    font_name = _font_for(text)
+    if font_name == FALLBACK_FONT:
+        attribute_str += f' font-family="{FALLBACK_FONT}"'
+    text = _shorten(text, font_name, float(font_size.removesuffix("px")))
+    return f'<text {attribute_str} font-size="{font_size}">{escape(text, quote=False)}</text>'
+
+
+def _font_for(text: str) -> str:
+    try:
+        text.encode("cp1252")  # the characters the PDF's built-in fonts can show
+        return "Times-Roman"
+    except UnicodeEncodeError:
+        _register_fallback_font()
+        return FALLBACK_FONT
+
+
+@functools.cache
+def _register_fallback_font() -> None:
+    from svglib.svglib import register_font
+
+    register_font(FALLBACK_FONT, str(FALLBACK_FONT_PATH))
+
+
+def _shorten(text: str, font_name: str, font_size: float) -> str:
+    """The text, cut to end in "..." when it is wider than the page."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    if stringWidth(text, font_name, font_size) <= PRINTED_TEXT_WIDTH:
+        return text
+    while stringWidth(f"{text}...", font_name, font_size) > PRINTED_TEXT_WIDTH:
+        text = text[:-1]
+    return f"{text.rstrip()}..."
 
 
 def _draw_music_text(match: re.Match) -> str:
@@ -405,8 +478,6 @@ def _draw_music_text(match: re.Match) -> str:
     so the pieces sat on top of each other. Each glyph becomes its outline from Verovio's own Leipzig data (as
     the noteheads already are) and each run of words its own <text>, laid out left to right.
     """
-    from html import unescape
-
     from reportlab.pdfbase.pdfmetrics import stringWidth
 
     x = float(re.search(r'\bx="([^"]+)"', match.group(1)).group(1))

@@ -128,7 +128,7 @@ def test_name_rename_and_delete(client, monkeypatch):
     register(client)
     job = submit(client, {"title": "  Moonlight   Sonata ", "url": "https://youtu.be/abc"}).json()
     assert job["title"] == "Moonlight Sonata"
-    assert submit(client, {"title": "x" * 201, "url": "https://youtu.be/abc"}).status_code == 400
+    assert submit(client, {"title": "x" * 201, "url": "https://youtu.be/abc"}).json()["title"] == "x" * 197 + "..."
 
     # a name the user chose survives the worker learning the video title
     monkeypatch.setattr(worker, "download_youtube", lambda url, job_folder: (job_folder / "source.webm", "Video Title"))
@@ -139,8 +139,11 @@ def test_name_rename_and_delete(client, monkeypatch):
     worker.process(unnamed["id"])
     assert client.get(f"/api/jobs/{unnamed['id']}").json()["title"] == "Video Title"
 
+    retitled = []
+    monkeypatch.setattr(render, "retitle", lambda out_dir, output_name, title: retitled.append((out_dir, title)))
     assert client.patch(f"/api/jobs/{job['id']}", json={"title": "Op. 27 No. 2"}).json()["title"] == "Op. 27 No. 2"
     assert client.patch(f"/api/jobs/{job['id']}", json={"title": "  "}).status_code == 400
+    assert retitled == [(db.job_dir(job["id"]), "Op. 27 No. 2")]  # the printed title follows
 
     db.update_job(unnamed["id"], status="arranging")
     assert client.delete(f"/api/jobs/{unnamed['id']}").status_code == 409
@@ -182,7 +185,7 @@ def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_pat
     wav = tmp_path / "decoded.wav"
     wav.write_bytes(b"same audio")
     transcribed = []
-    monkeypatch.setattr(ingest, "decode", lambda source: wav)
+    monkeypatch.setattr(ingest, "decode", lambda source, out_dir: wav)
     monkeypatch.setattr(analyze, "transcribe", lambda wav_path: transcribed.append(wav_path) or [(0.0, 0.5, 60, 0.8)])
     monkeypatch.setattr(analyze, "estimate_beats", lambda wav_path: (np.arange(0.0, 4.0), np.array([0.0])))
     monkeypatch.setattr(render, "render", lambda analysis, *args: [])
@@ -191,3 +194,66 @@ def test_same_audio_at_another_level_skips_analysis(client, monkeypatch, tmp_pat
         worker.process(submit(client, {"level": level}, {"file": ("song.mp3", b"ID3", "audio/mpeg")}).json()["id"])
     assert len(transcribed) == 1
     assert [job["status"] for job in client.get("/api/jobs").json()] == ["ready", "ready"]
+
+
+def test_retry_reads_the_upload_not_results_of_an_interrupted_run(client, monkeypatch):
+    decoded = []
+    monkeypatch.setattr(pipeline, "run", lambda source, *args, **kwargs: decoded.append(source.name))
+    register(client)
+    job_id = submit(client, files={"file": ("song.wav", b"RIFF", "audio/wav")}).json()["id"]
+    for suffix in db.RESULT_SUFFIXES.values():
+        (db.job_dir(job_id) / f"source{suffix}").write_bytes(b"left over")
+    worker.process(job_id)
+    assert decoded == ["source.wav"]
+
+
+def test_upload_named_like_a_result_is_not_taken_for_one(client):
+    register(client)
+    job_id = submit(client, files={"file": ("song.mid", b"MThd", "audio/midi")}).json()["id"]
+    assert [path.name for path in db.job_dir(job_id).iterdir()] == ["source"]
+
+
+def test_song_renamed_while_arranging_is_printed_with_its_new_name(client, monkeypatch):
+    register(client)
+    job_id = submit(client, files={"file": ("Old.wav", b"RIFF", "audio/wav")}).json()["id"]
+    retitled = []
+    monkeypatch.setattr(pipeline, "run", lambda *args, **kwargs: client.patch(f"/api/jobs/{job_id}", json={"title": "New"}))
+    monkeypatch.setattr(render, "retitle", lambda out_dir, output_name, title: retitled.append(title))
+    worker.process(job_id)
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert (job["status"], job["title"], retitled) == ("ready", "New", ["New"])
+
+
+def test_running_job_can_be_neither_deleted_nor_queued_again(client):
+    register(client)
+    job_id = submit(client, {"url": "https://youtu.be/abc"}).json()["id"]
+    db.claim(job_id)
+    assert not db.delete_job(job_id) and not db.retry_job(job_id)
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "arranging"
+
+
+def test_upload_is_refused_before_it_is_stored(client, monkeypatch):
+    stored = []
+    monkeypatch.setattr("starlette.requests.Request.form", lambda *args, **kwargs: stored.append(args))
+    monkeypatch.setattr("api.app.MAX_UPLOAD_BYTES", 10)
+    song = {"file": ("song.mp3", b"x" * 100_000, "audio/mpeg")}
+    assert submit(client, files=song).status_code == 401
+    register(client)
+    assert submit(client, files=song).status_code == 413
+    assert not stored
+
+
+@pytest.mark.parametrize("entries, message", [
+    ({"_type": "playlist", "entries": [{"id": "a", "duration": 60}]}, "not to a playlist"),
+    ({"id": "a", "is_live": True}, "Live streams"),
+    ({"id": "a", "duration": 601}, "at most 10 minutes"),
+])
+def test_youtube_link_that_is_not_one_short_video_is_never_downloaded(tmp_path, monkeypatch, entries, message):
+    import yt_dlp
+
+    downloaded = []
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", lambda self, url, download: entries)
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "process_ie_result", lambda self, video, download: downloaded.append(video))
+    with pytest.raises(worker.JobError, match=message):
+        worker.download_youtube("https://www.youtube.com/playlist?list=PL1", tmp_path)
+    assert not downloaded

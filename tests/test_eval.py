@@ -7,12 +7,13 @@ import pretty_midi
 from music21 import meter, note, stream
 
 from ensheet.render import quantize, write_tempo_map
+from eval import ablate, fetch
 from eval.fetch_swd import measures_to_quarters
 from eval.align import HOP, SAMPLE_RATE, SMOOTH_SECONDS, quality, warp_pairs
 from eval.metrics import PipelineOutput, chords_from_notes, playable_pct, score
 from eval.report import song_changes
 from eval.rubato import TEMPO_SWING, tempo_warp
-from eval.truth import load_arrangement, load_midi, skyline
+from eval.truth import Truth, load_arrangement, load_midi, skyline
 
 
 def test_skyline_keeps_top_note_per_onset():
@@ -153,3 +154,31 @@ def test_arrangement_truth_scores_melody_beats_and_chords_but_not_every_note(tmp
     assert [label for _, _, label in truth.chords] == ["C:maj", "X"]
     result = score(truth, tmp_path / "ours.mid")
     assert result["onset_f1"] is None and result["melody_f1"] is not None
+
+
+def test_ablation_with_truth_notes_drops_the_melody_we_heard(monkeypatch, tmp_path):
+    from ensheet import analyze, ingest, render
+
+    heard = analyze.Analysis([(0.0, 1.0, 60, 0.5)], np.arange(5.0), np.array([0.0]), {"vocals": []}, [(0.0, 1.0, 61, 0.5)])
+    rendered = []
+    monkeypatch.setattr(ingest, "decode", lambda audio, out_dir: audio)
+    monkeypatch.setattr(analyze, "analyze", lambda *args, **kwargs: heard)
+    monkeypatch.setattr(render, "render", lambda analysis, *args, **kwargs: rendered.append(analysis) or [tmp_path / "song.mid"])
+    monkeypatch.setattr(ablate, "rounded_scores", lambda truth, midi_path: dict.fromkeys(ablate.COLUMNS))
+    truth = Truth("pop/song", "pop", tmp_path / "audio.wav", np.array([[0.0, 1.0]]), np.array([72]), None, np.array([True]),
+                  np.arange(5.0), np.array([0.0]), None)
+    ablate.ablate(truth, "htdemucs", arrange=True)
+    melodies = {cell: analysis.melody for cell, analysis in zip(ablate.CELLS, rendered)}
+    assert {cell for cell, melody in melodies.items() if melody is None} == {cell for cell, oracles in ablate.CELLS.items() if oracles[2]}
+
+
+def test_interrupted_download_is_not_taken_for_the_archive(monkeypatch, tmp_path):
+    def interrupted(url, path):
+        path.write_bytes(b"half")
+        raise ConnectionError
+
+    monkeypatch.setattr(fetch, "DOWNLOADS", tmp_path)
+    monkeypatch.setattr(fetch.urllib.request, "urlretrieve", interrupted)
+    with pytest.raises(ConnectionError):
+        fetch.download("https://example.com/a.zip", "a.zip", "1 MB")
+    assert not (tmp_path / "a.zip").exists()

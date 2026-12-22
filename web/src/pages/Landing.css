@@ -54,7 +54,7 @@
   color: var(--brass-text);
 }
 
-.level-action {
+.level-guide .level-action {
   text-align: right;
   white-space: nowrap;
 }
@@ -151,7 +151,7 @@
     padding-inline: var(--space-3);
   }
 
-  .level-action {
+  .level-guide .level-action {
     margin-top: var(--space-2);
     text-align: left;
   }
