@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react'
+import { LEVELS } from '../content'
 import './GrandStaff.css'
 
 // A grand staff is the two five-line staves of piano music: treble (right hand) above bass (left hand), joined by a brace.
-// This one shows one bar whose chords grow with the level: level n plays up to n notes per hand at once.
+// This one shows one bar whose rhythm gets finer with the level, all the level changes today.
 const LINE_GAP = 10
 const TREBLE_BOTTOM = 70
 const BASS_BOTTOM = 150
@@ -21,37 +22,58 @@ function staffLines(bottom: number) {
   ))
 }
 
-type ChordProps = { x: number; bottom: number; count: number; beat: number; melody?: boolean }
+// Notes per beat in the example bar, no finer than GRID_FOR_LEVEL and TUPLET_LEVELS in api/worker.py allow.
+const RIGHT_HAND_BEATS: Record<number, number[]> = {
+  1: [1, 1, 1, 1],
+  2: [2, 1, 2, 2],
+  3: [2, 1, 2, 2],
+  4: [4, 2, 4, 1],
+  5: [3, 4, 3, 2],
+}
+const LEFT_HAND_BEATS = [1, 1, 1, 1]
+const FIRST_BEAT_X = 90
+const BEAT_WIDTH = 55
+// how far each note of a beat sits above the bottom line, in half line gaps, so the line reads as a tune
+const PITCH_STEPS = [1, 3, 2, 4]
 
-// Noteheads on consecutive lines from the bottom line up (each a third apart, the usual way chords are stacked),
-// with the stem on the right. In the right hand the top note is the melody, so it gets highlighted.
-function Chord({ x, bottom, count, beat, melody = false }: ChordProps) {
-  const noteYs = Array.from({ length: count }, (_, index) => bottom - index * LINE_GAP)
-  const topNoteY = noteYs[noteYs.length - 1]
+type BeatProps = { beat: number; count: number; bottom: number; melody?: boolean }
+
+/** One beat of evenly spaced notes, joined by a beam (two for sixteenths) and marked 3 when they are a triplet. */
+function Beat({ beat, count, bottom, melody = false }: BeatProps) {
+  const firstX = FIRST_BEAT_X + beat * BEAT_WIDTH
+  const notes = Array.from({ length: count }, (_, index) => ({
+    x: firstX + (index * BEAT_WIDTH) / count,
+    y: bottom - (PITCH_STEPS[(beat + index) % PITCH_STEPS.length] * LINE_GAP) / 2,
+  }))
+  const stemTop = bottom - 5 * LINE_GAP
+  const [beamStart, beamEnd] = [notes[0].x + 5.8, notes[count - 1].x + 5.8]
   return (
-    <g className="chord">
-      {noteYs.map((y, index) => (
-        <ellipse
-          key={index}
-          className={melody && index === count - 1 ? 'notehead melody' : 'notehead'}
-          cx={x}
-          cy={y}
-          rx={6.4}
-          ry={4.4}
-          transform={`rotate(-20 ${x} ${y})`}
-          style={{ '--beat': beat, '--note': index } as CSSProperties}
-        />
+    <g>
+      {notes.map(({ x, y }, index) => (
+        <g key={index}>
+          <ellipse
+            className={melody ? 'notehead melody' : 'notehead'}
+            cx={x}
+            cy={y}
+            rx={6.4}
+            ry={4.4}
+            transform={`rotate(-20 ${x} ${y})`}
+            style={{ '--beat': beat, '--note': index } as CSSProperties}
+          />
+          <line className="stem" x1={x + 5.8} x2={x + 5.8} y1={y - 1.5} y2={stemTop} />
+        </g>
       ))}
-      <line className="stem" x1={x + 5.8} x2={x + 5.8} y1={bottom - 1.5} y2={topNoteY - 32} />
+      {count > 1 && <line className="beam" x1={beamStart} x2={beamEnd} y1={stemTop} y2={stemTop} />}
+      {count === 4 && <line className="beam" x1={beamStart} x2={beamEnd} y1={stemTop + 6} y2={stemTop + 6} />}
+      {count === 3 && <text className="tuplet" x={(beamStart + beamEnd) / 2} y={stemTop - 5}>3</text>}
     </g>
   )
 }
 
 /** `waiting` turns the bar into a slow, looping engraving shown while a song is arranged; it is then decorative. */
 export function GrandStaff({ level, waiting = false }: { level: number; waiting?: boolean }) {
-  // One bar with four beats; the chord on each beat varies a little so it reads as music, never exceeding `level`.
-  const notesPerBeat = [level, Math.max(1, level - 1), level, Math.max(1, level - 2)]
-  const label = `Example bar at level ${level}: up to ${level} ${level === 1 ? 'note' : 'notes'} per hand`
+  const { shortestNotes, triplets } = LEVELS[level - 1]
+  const label = `Example bar at level ${level}: ${shortestNotes.toLowerCase()}${triplets ? ' and triplets' : ''}`
   return (
     <svg
       className={waiting ? 'grand-staff is-waiting' : 'grand-staff'}
@@ -68,12 +90,8 @@ export function GrandStaff({ level, waiting = false }: { level: number; waiting?
       <text className="clef" x={30} y={TREBLE_BOTTOM + 2}>{TREBLE_CLEF}</text>
       <text className="clef clef-bass" x={30} y={BASS_BOTTOM - 5}>{BASS_CLEF}</text>
       <g>
-        {notesPerBeat.map((count, beat) => (
-          <g key={beat}>
-            <Chord x={110 + beat * 56} bottom={TREBLE_BOTTOM} count={count} beat={beat} melody />
-            <Chord x={110 + beat * 56} bottom={BASS_BOTTOM} count={count} beat={beat} />
-          </g>
-        ))}
+        {RIGHT_HAND_BEATS[level].map((count, beat) => <Beat key={beat} beat={beat} count={count} bottom={TREBLE_BOTTOM} melody />)}
+        {LEFT_HAND_BEATS.map((count, beat) => <Beat key={beat} beat={beat} count={count} bottom={BASS_BOTTOM} />)}
       </g>
     </svg>
   )

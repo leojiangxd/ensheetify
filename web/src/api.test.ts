@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { ApiError, postWithProgress } from './api'
+import { ApiError, isTemporary, postWithProgress } from './api'
 
 /** Stands in for the browser's XMLHttpRequest; each test drives the request it opened. */
 class FakeRequest {
@@ -57,4 +57,9 @@ test('rejects as offline when the request never reaches the server', async () =>
   FakeRequest.last.onerror?.()
   await expect(created).rejects.toHaveProperty('status', 0)
   await expect(created).rejects.toThrow("Can't reach the server. Check your connection and try again.")
+})
+
+test('polling goes on after an unreachable or failing server, not after a refusal', () => {
+  expect([0, 500, 502].map((status) => isTemporary(new ApiError(status, '')))).toEqual([true, true, true])
+  expect([401, 404].map((status) => isTemporary(new ApiError(status, '')))).toEqual([false, false])
 })

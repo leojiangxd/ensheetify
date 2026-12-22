@@ -116,7 +116,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=OUT / "report.json")
     parser.add_argument("--compare", type=Path, help="an earlier report (e.g. eval/baseline.json) to print deltas against")
     parser.add_argument("--jobs", type=int, default=1, help="songs run in parallel (each loads its own models)")
-    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this Demucs model first")
+    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this separation model first")
     parser.add_argument("--arrange", action="store_true", help="score the melody-and-chords arrangement")
     parser.add_argument("--cache", action="store_true", help="reuse each song's analysis from tests/out/cache/")
     args = parser.parse_args()

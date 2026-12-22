@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from api import db
-from ensheet import ingest, pipeline
+from ensheet import ingest, pipeline, render
 
 logger = logging.getLogger(__name__)
 
@@ -62,14 +62,16 @@ def process(job_id: str) -> None:
                 title = video_title
                 db.set_video_title(job_id, title)
         else:
-            audio_path = next(job_folder.glob("source*"))
+            # results of an earlier, interrupted run may lie next to the upload
+            audio_path = next(path for path in job_folder.glob("source*") if path.suffix not in db.RESULT_SUFFIXES.values())
         pipeline.run(audio_path, job_folder, GRID_FOR_LEVEL[job["level"]], job["level"] in TUPLET_LEVELS,
                      title=title, cache_dir=db.DATA_DIR / "cache")
+        while not db.mark_ready(job_id, title):  # renamed while it was being arranged
+            title = db.get_job(job_id)["title"]
+            render.retitle(job_folder, "source", title)
     except Exception as error:  # any failure must end the job, never kill the worker
         logger.exception("job %s failed", job_id)
         db.update_job(job_id, status="failed", error=user_message(error))
-    else:
-        db.update_job(job_id, status="ready")
     finally:
         job_done.set()
 
@@ -88,12 +90,18 @@ def download_youtube(url: str, job_folder: Path) -> tuple[Path, str]:
     options = {
         "format": "bestaudio/best",
         "noplaylist": True,
+        # noplaylist only covers a video link that also names a playlist; list no more than one entry of a playlist
+        # or channel link, enough to recognize and refuse it
+        "extract_flat": "in_playlist",
+        "playlist_items": "1",
         "outtmpl": str(job_folder / "source.%(ext)s"),
         "quiet": True,
         "no_warnings": True,
     }
     with yt_dlp.YoutubeDL(options) as downloader:
         video = downloader.extract_info(url, download=False)
+        if video.get("_type") == "playlist":
+            raise JobError("Paste a link to one video, not to a playlist or channel.")
         if video.get("is_live"):
             raise JobError("Live streams can't be arranged.")
         if (video.get("duration") or 0) > ingest.MAX_DURATION_SECONDS:

@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs (user_id, created_at);
 """
 
+# the pipeline writes its results next to the upload, as source<suffix>
+RESULT_SUFFIXES = {"midi": ".mid", "musicxml": ".musicxml", "pdf": ".pdf"}
 JOB_FIELDS = "id, title, source_kind, source_url, level, status, error, created_at"
 
 
@@ -131,9 +133,24 @@ def set_video_title(job_id: str, title: str) -> None:
         connection.execute("UPDATE jobs SET title = ? WHERE id = ? AND title = source_url", (title, job_id))
 
 
-def delete_job(job_id: str) -> None:
+def mark_ready(job_id: str, title: str) -> bool:
+    """Finish the job if its title is still the one printed in its files; False if it was renamed meanwhile."""
     with connect() as connection:
-        connection.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+        return connection.execute("UPDATE jobs SET status = 'ready' WHERE id = ? AND title = ?", (job_id, title)).rowcount == 1
+
+
+def delete_job(job_id: str) -> bool:
+    """False if a worker is arranging the job. Checked in the DELETE itself, as a worker may claim it at any moment."""
+    with connect() as connection:
+        return connection.execute("DELETE FROM jobs WHERE id = ? AND status != 'arranging'", (job_id,)).rowcount == 1
+
+
+def retry_job(job_id: str) -> bool:
+    """Queue a failed job again; False if it isn't failed (any more)."""
+    with connect() as connection:
+        return connection.execute(
+            "UPDATE jobs SET status = 'queued', error = NULL WHERE id = ? AND status = 'failed'", (job_id,)
+        ).rowcount == 1
 
 
 def next_queued() -> str | None:

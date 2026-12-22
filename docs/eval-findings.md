@@ -92,6 +92,47 @@ All with `--separate htdemucs --arrange`, against the same pipeline taking the m
 - Melody is still the weakest score (0.25 sung). Next levers: the separation model (4.3) and fitting the quantizer
   to sung melodies (5.5).
 
+## Phase 4.3: a better vocals separation model (2026-12-16)
+
+The same pipeline (`--separate htdemucs --arrange`, `eval.report --songs sung/ real/`, 49 songs) with the Demucs
+vocals stem replaced by MelBand RoFormer's (Kim's vocals checkpoint, SDR 12.6 against htdemucs's 9.9 on MUSDB18),
+run through `audio-separator` 0.49.1. Counts are songs better/worse by more than 0.01.
+
+| vocals stem | melody F1, all | sung | Lieder | cost per song (CPU) |
+|---|---|---|---|---|
+| htdemucs (now) | 0.216 | 0.254 | 0.177 | about 64 s for all stems |
+| MelBand RoFormer | **0.238 (27/4)** | **0.268 (14/1)** | **0.206 (13/3)** | 355-560 s more, vocals only |
+
+- Beats, downbeats, chords and notation move by under 0.005 on average. Onset F1 on the Lieder rises 0.122 to 0.127.
+  Playable bars dip 0.9995 to 0.9987 (one Lieder song).
+- The Lieder gain the most: Demucs leaves piano in their vocals stem, which the melody then follows.
+- The cost is the catch: RoFormer takes 6 to 9 times as long as all of Demucs on CPU, so on a CPU-only worker it would
+  dominate a song's time.
+- `audio-separator` resolves only with TensorFlow kept out (`override-dependencies` in `pyproject.toml`), since onnx
+  needs ml-dtypes 0.5 or newer and TensorFlow 2.14 pins 0.2. Nothing imports TensorFlow: basic-pitch runs its ONNX
+  model. basic-pitch is pinned at 0.4.0, or the resolver drops it to 0.3.0.
+- Wired in as `--separate htdemucs_roformer`, with Demucs kept as the default for its speed. Through the real pipeline
+  on pop909-001 it gives bit-identical vocals and the same melody, beat and playable scores as this table's run; chord
+  accuracy differs by 0.004 (0.413 vs 0.409), cause not found. Plain Demucs repeats exactly.
+- The checkpoint is tagged MIT on Hugging Face, but its model card and code repo state no licence; confirm with the
+  author before commercial use.
+
+## Leaked notes in the accompaniment stems (2026-12-16)
+
+`band/Synthetic_Shuffle` failed its onset F1 floor with both Demucs models (0.494 and 0.492 against 0.50): the stem
+holding the accompaniment ("other" for htdemucs, "guitar" for htdemucs_6s) picked up quiet copies of the other
+instruments, and basic-pitch transcribed them (640 notes in "other" against 480 true in the whole song).
+
+- On all 5 rendered songs, those wrong notes are quieter than the right ones: median amplitude 0.37-0.45 against
+  0.55-0.67. The bass stem's wrong notes are as loud as its right ones.
+- Dropping accompaniment-stem notes below 0.40 from the transcription of every note heard (`separate.heard_notes`)
+  raised onset F1 on all 10 song and model pairs: Shuffle 0.494 to 0.542 and 0.492 to 0.519, the Bach prelude 0.748
+  to 0.800. Beat F and notation unchanged. Cuts from 0.35 to 0.42 all improved every pair; 0.40 sits mid-range.
+- Dropping them from the arranger's stems as well cost chord accuracy on 31 of the 49 real and sung songs (0.426 to
+  0.410): the quiet notes also carry harmony. So the arranger keeps them.
+- As shipped, on the 49 songs with `--arrange`: chords, melody and beats unchanged; notation 0.449 to 0.445, 4 Lieder
+  worse by 0.015-0.03, because beat alignment reads the filtered notes (3 of the 4 track beats better).
+
 ## Caveats
 
 - Sung pop is Chinese pop from one dataset, and its answer keys are arrangements, so onset F1 and notation are not

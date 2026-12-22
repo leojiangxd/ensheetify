@@ -11,6 +11,7 @@ import argparse
 import dataclasses
 import functools
 import json
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -33,19 +34,20 @@ def ablate(truth: Truth, separation: str | None = None, arrange: bool = False) -
     from ensheet.ingest import decode
     from ensheet.render import render
 
-    wav_path = decode(truth.audio)
-    estimated = analyze(wav_path, separation=separation, source_path=truth.audio)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work_dir:
+        estimated = analyze(decode(truth.audio, Path(work_dir)), separation=separation, source_path=truth.audio)
     truth_notes = [(float(start), float(end), int(pitch), ORACLE_AMPLITUDE)
                    for (start, end), pitch in zip(truth.intervals, truth.pitches)]
     results = {}
     for cell, (oracle_beats, oracle_downbeats, oracle_notes) in CELLS.items():
         if (oracle_beats or oracle_downbeats) and len(truth.beats) < 2:
             continue  # a performance MIDI (eval.fetch_smd) has no beats to swap in
-        analysis = dataclasses.replace(  # truth notes have no stems: an arrangement takes them as one mix
+        analysis = dataclasses.replace(  # truth notes have no stems or sung line: an arrangement takes them as one mix
             estimated, notes=truth_notes if oracle_notes else estimated.notes,
             beats=truth.beats if oracle_beats else estimated.beats,
             downbeats=truth.downbeats if oracle_downbeats else estimated.downbeats,
-            stems=None if oracle_notes else estimated.stems)
+            stems=None if oracle_notes else estimated.stems,
+            melody=None if oracle_notes else estimated.melody)
         out_dir = (OUT / "ablation" / truth.name.replace("/", "_") / variant_name(separation, arrange)
                    / cell.replace(", ", "_").replace(" ", "-"))
         outputs = render(analysis, out_dir, truth.audio.stem, arrange=arrange)
@@ -60,7 +62,7 @@ def main() -> None:
     parser.add_argument("--songs", nargs="*", help="only songs whose name contains one of these")
     parser.add_argument("--out", type=Path, default=OUT / "ablation.json")
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this Demucs model first")
+    parser.add_argument("--separate", choices=SEPARATION_MODELS, help="split instruments with this separation model first")
     parser.add_argument("--arrange", action="store_true", help="ablate the melody-and-chords arrangement")
     args = parser.parse_args()
     truths = {name: truth for name, truth in all_truths(args.songs) if not isinstance(truth, str)}

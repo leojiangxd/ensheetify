@@ -65,8 +65,12 @@ export function postWithProgress<T>(path: string, form: FormData, onProgress: (f
 
 const POLL_INTERVAL_MS = 3000
 
+/** The server is unreachable or failing, so the same request may work in a moment; other errors stay. */
+export const isTemporary = (error: ApiError) => error.status === 0 || error.status >= 500
+
 /**
  * GETs `path`, and keeps re-fetching every few seconds while `keepPolling(data)` is true.
+ * A temporary failure keeps the last data and is tried again.
  * Pass a module-level `keepPolling` so its identity is stable; a new function each render restarts polling.
  */
 export function usePolled<T>(path: string, keepPolling: (data: T) => boolean) {
@@ -82,8 +86,12 @@ export function usePolled<T>(path: string, keepPolling: (data: T) => boolean) {
         if (cancelled) return
         setState({ path, data })
         if (keepPolling(data)) timer = window.setTimeout(load, POLL_INTERVAL_MS)
-      } catch (error) {
-        if (!cancelled) setState({ path, error: error as ApiError })
+      } catch (failure) {
+        if (cancelled) return
+        const error = failure as ApiError
+        const temporary = isTemporary(error)
+        setState((previous) => (temporary && previous.path === path && previous.data !== undefined ? previous : { path, error }))
+        if (temporary) timer = window.setTimeout(load, POLL_INTERVAL_MS)
       }
     }
     load()
