@@ -47,8 +47,8 @@ export async function engrave(url: string, width: number): Promise<Engraving> {
     // the song page shows the title, and the downloads keep the printed header and page numbers
     header: 'none',
     footer: 'none',
-    // room on the left for the bar numbers Verovio prints before each line
-    pageMarginLeft: 60,
+    // the same on both sides, so the staves sit centred; the bar numbers hang out into the sheet's own margin
+    pageMarginLeft: 10,
     pageMarginRight: 10,
     pageMarginTop: 50,
     pageMarginBottom: 50,

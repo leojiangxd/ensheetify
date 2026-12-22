@@ -287,59 +287,61 @@ export function ScorePlayer({ songName, midiUrl, musicxmlUrl, pdfUrl }: ScorePla
   return (
     <>
       <div className="sheet score-sheet">
-        <div ref={transport} className="transport">
-          <button
-            type="button"
-            className="primary play-button"
-            onClick={togglePlay}
-            disabled={!performance}
-            aria-busy={loadingSound}
-            aria-keyshortcuts="Space"
-            title={`${playing ? 'Pause' : 'Play'} (Space)`}
-          >
-            <PlayIcon playing={playing} />
-            {loadingSound ? 'Loading...' : playing ? 'Pause' : 'Play'}
-          </button>
-          <span className="transport-time elapsed" aria-hidden="true">{formatTime(position)}</span>
-          <div className="seek">
-            <input
-              type="range"
-              ref={seekBar}
-              className="seek-bar"
-              min={0}
-              max={duration}
-              step="any"
-              value={position}
-              onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+        <div className="score-clip">
+          <div ref={transport} className="transport">
+            <button
+              type="button"
+              className="primary play-button"
+              onClick={togglePlay}
               disabled={!performance}
-              aria-label="Playback position"
-              aria-valuetext={`${formatTime(spokenPosition)} of ${formatTime(duration)}`}
-              style={{ '--progress': `${dotOffset + seekGeometry.dotSize / 2}px` } as CSSProperties}
-            />
-            <span className="seek-dot" style={{ translate: `${dotOffset}px` }} />
+              aria-busy={loadingSound}
+              aria-keyshortcuts="Space"
+              title={`${playing ? 'Pause' : 'Play'} (Space)`}
+            >
+              <PlayIcon playing={playing} />
+              {loadingSound ? 'Loading...' : playing ? 'Pause' : 'Play'}
+            </button>
+            <span className="transport-time elapsed" aria-hidden="true">{formatTime(position)}</span>
+            <div className="seek">
+              <input
+                type="range"
+                ref={seekBar}
+                className="seek-bar"
+                min={0}
+                max={duration}
+                step="any"
+                value={position}
+                onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+                disabled={!performance}
+                aria-label="Playback position"
+                aria-valuetext={`${formatTime(spokenPosition)} of ${formatTime(duration)}`}
+                style={{ '--progress': `${dotOffset + seekGeometry.dotSize / 2}px` } as CSSProperties}
+              />
+              <span className="seek-dot" style={{ translate: `${dotOffset}px` }} />
+            </div>
+            <span className="transport-time total" aria-hidden="true">{formatTime(duration)}</span>
+            {error && <p className="error transport-error" role="alert">{error}</p>}
           </div>
-          <span className="transport-time total" aria-hidden="true">{formatTime(duration)}</span>
-          {error && <p className="error transport-error" role="alert">{error}</p>}
+          {score.state === 'failed' ? (
+            <object className="score-pdf" data={pdfUrl + PDF_VIEW} type="application/pdf" aria-label={scoreLabel}>
+              <p className="notice">
+                Your browser can't show the PDF here. <a href={pdfUrl} download>Download the sheet music</a> instead.
+              </p>
+            </object>
+          ) : (
+            // an image role would hide the PDF link from screen readers, so the score takes it only once it is drawn
+            <div ref={pagesElement} className="score-pages" role={pages ? 'img' : undefined} aria-label={pages ? scoreLabel : undefined}>
+              {pages ? (
+                <ScorePages pages={pages} />
+              ) : (
+                <div className="score-loading">
+                  <p>Loading...</p>
+                  <NewTabLink href={pdfUrl}>Open the PDF</NewTabLink>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        {score.state === 'failed' ? (
-          <object className="score-pdf" data={pdfUrl + PDF_VIEW} type="application/pdf" aria-label={scoreLabel}>
-            <p className="notice">
-              Your browser can't show the PDF here. <a href={pdfUrl} download>Download the sheet music</a> instead.
-            </p>
-          </object>
-        ) : (
-          // an image role would hide the PDF link from screen readers, so the score takes it only once it is drawn
-          <div ref={pagesElement} className="score-pages" role={pages ? 'img' : undefined} aria-label={pages ? scoreLabel : undefined}>
-            {pages ? (
-              <ScorePages pages={pages} />
-            ) : (
-              <div className="score-loading">
-                <p>Loading...</p>
-                <NewTabLink href={pdfUrl}>Open the PDF</NewTabLink>
-              </div>
-            )}
-          </div>
-        )}
       </div>
       <SoundCredit />
     </>

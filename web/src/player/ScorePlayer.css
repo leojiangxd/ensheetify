@@ -1,15 +1,20 @@
 /* The score is one sheet on the page; the transport is its top edge and stays in view while the music scrolls. */
 .score-sheet {
   --inset: var(--space-4);
-  /* clip, not hidden: hidden would stop the transport from sticking */
-  overflow: clip;
   /* --inset is the transport's padding; the music runs to the sheet's edges */
   padding: 0;
 }
 
+.score-clip {
+  /* clip, not hidden: hidden would stop the transport from sticking */
+  overflow: clip;
+  /* rounder than the inside of the sheet's outline: a snug fit lets the transport's soft clipped edge thin the line */
+  border-radius: calc(var(--radius-box) + 2px);
+}
+
 .transport {
   position: sticky;
-  /* a pixel past the edge, or barlines scrolling under show through the rounded corners */
+  /* a pixel past the edge: at display scales like 125%, rounding would leave a sliver of music above it */
   top: -1px;
   z-index: 1;
   display: grid;
@@ -20,8 +25,6 @@
   padding: var(--inset);
   border-bottom: var(--border);
   background: var(--color-surface);
-  /* follows the inside of the sheet's outline; clipped square corners would bleed over it and thin it round the curve */
-  border-radius: calc(var(--radius-box) - 1px) calc(var(--radius-box) - 1px) 0 0;
 }
 
 .play-button {
@@ -148,6 +151,8 @@
 
 .score-page svg {
   display: block;
+  /* the bar numbers start left of the drawing's edge */
+  overflow: visible;
   width: 100%;
   height: auto;
   color: var(--color-text);
