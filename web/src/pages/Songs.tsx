@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DataTable } from '../components/DataTable'
+import { DownloadIcon } from '../components/DownloadIcon'
 import { Header } from '../components/Header'
 import { SessionExpired } from '../components/SessionExpired'
 import { StatusAnnouncer } from '../components/StatusAnnouncer'
@@ -35,8 +35,8 @@ function RowActions({ upload, onRetry, onDelete }: RowActionsProps) {
     <div className="row-actions">
       {upload.status === 'ready' && (
         <>
-          <a href={fileUrl(upload, 'pdf')} download className="quiet compact row-action-lead" aria-label={forSong('PDF')}>PDF</a>
-          <a href={fileUrl(upload, 'midi')} download className="quiet compact row-action-lead" aria-label={forSong('MIDI')}>MIDI</a>
+          <a href={fileUrl(upload, 'pdf')} download className="quiet compact row-action-lead" aria-label={forSong('PDF')}><DownloadIcon />PDF</a>
+          <a href={fileUrl(upload, 'midi')} download className="quiet compact row-action-lead" aria-label={forSong('MIDI')}><DownloadIcon />MIDI</a>
         </>
       )}
       {upload.status === 'failed' && (
@@ -133,28 +133,28 @@ export function Songs() {
           // with no songs the form opens by itself, and needs no pointing to until it is closed
           !showForm && <p className="notice">No songs yet. Arrange one with the form.</p>
         ) : (
-          <DataTable columns={['Song', 'Level', 'Uploaded', 'Status', 'Sheet music']}>
+          <ul className="song-list">
             {uploads.map((upload) => (
-              <tr key={upload.id}>
-                <th scope="row" className="song-name">
-                  <Link to={`/songs/${upload.id}`} title={displayName(upload)}>{displayName(upload)}</Link>
+              <li key={upload.id} className="song-item sheet">
+                <div className="song-about">
+                  <h2 className="song-name">
+                    <Link to={`/songs/${upload.id}`} title={displayName(upload)}>{displayName(upload)}</Link>
+                  </h2>
+                  <p className="song-facts">
+                    <span>Level {upload.level} {LEVELS[upload.level - 1].name}</span>
+                    <time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time>
+                    {upload.status !== 'ready' && <StatusBadge status={upload.status} />}
+                  </p>
                   {upload.status === 'failed' && upload.error && <p className="error">{upload.error}</p>}
-                </th>
-                <td data-label="Level" className="song-level">
-                  <span className="level-number">{upload.level}</span> {LEVELS[upload.level - 1].name}
-                </td>
-                <td data-label="Uploaded"><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></td>
-                <td className="song-status"><StatusBadge status={upload.status} /></td>
-                <td className="row-actions-cell">
-                  <RowActions
-                    upload={upload}
-                    onRetry={retry}
-                    onDelete={(target) => { setDeleteError(''); setConfirming(target) }}
-                  />
-                </td>
-              </tr>
+                </div>
+                <RowActions
+                  upload={upload}
+                  onRetry={retry}
+                  onDelete={(target) => { setDeleteError(''); setConfirming(target) }}
+                />
+              </li>
             ))}
-          </DataTable>
+          </ul>
         )}
 
         {confirming && (
