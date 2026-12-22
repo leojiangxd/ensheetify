@@ -107,7 +107,7 @@ export function Songs() {
           <button
             id={toggleId}
             type="button"
-            className="primary"
+            className={showForm ? 'secondary' : 'primary'}
             aria-expanded={showForm}
             aria-controls={formId}
             onClick={() => setFormOpen(!showForm)}

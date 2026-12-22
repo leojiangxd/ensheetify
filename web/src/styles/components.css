@@ -288,7 +288,8 @@
 }
 
 .status-success {
-  color: var(--success);
+  color: var(--ink-soft);
+  font-weight: 400;
 }
 
 .status-danger {
@@ -314,6 +315,14 @@
   border-bottom: var(--border);
   text-align: left;
   vertical-align: middle;
+}
+
+.data-table :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.data-table :is(th, td):last-child {
+  padding-right: 0;
 }
 
 .data-table thead th {

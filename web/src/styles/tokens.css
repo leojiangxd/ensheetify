@@ -9,7 +9,6 @@
     placeholder  on field 4.92
     brass-text   on paper 5.67,  surface 6.17,  paper-deep 5.13, brass-wash 5.34
     error        on paper 6.39,  surface 6.96,  field 7.21,  paper-deep 5.79
-    success      on paper 5.61,  surface 6.11,  field 6.32,  paper-deep 5.08
     surface      on ink 15.15,   ink-hover 11.48, ink-soft 6.92, error 6.96 (text on filled buttons)
     rule-strong  against surface 3.64, paper 3.34, field 3.77, paper-deep 3.02, brass-wash 3.14 (field borders)
     brass        against paper 3.77, surface 4.11, field 4.26, paper-deep 3.42, brass-wash 3.55, ink 3.69
@@ -35,7 +34,6 @@
   --brass-bright: #e0b75f;
   --on-ink-soft: #b7bdcf;
   --error: #a3262a;
-  --success: #2f6a45;
 
   --serif: 'Literata', Georgia, serif;
   --sans: 'Schibsted Grotesk', system-ui, sans-serif;

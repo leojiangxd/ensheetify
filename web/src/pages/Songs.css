@@ -52,6 +52,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--ink);
+  font-size: var(--step-0);
   text-decoration-color: var(--rule-strong);
 }
 
@@ -88,6 +89,19 @@
 /* line a quiet button's text up with the cell edge, as its padding would leave it short */
 .row-actions > .quiet:last-child {
   margin-right: calc(-1 * var(--space-2));
+}
+
+/* a song being arranged has no actions; its row still takes their height, so the list holds still when it finishes */
+@media (min-width: 40.01rem) {
+  .row-actions {
+    min-height: var(--control-height-compact);
+  }
+}
+
+@media (min-width: 40.01rem) and (pointer: coarse) {
+  .row-actions {
+    min-height: var(--control-height);
+  }
 }
 
 @media (max-width: 40rem) {
