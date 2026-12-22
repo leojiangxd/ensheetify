@@ -68,7 +68,7 @@ def test_cached_analysis_returns_the_same_melody_without_rerunning(monkeypatch, 
     wav_path.write_bytes(b"same audio")
     stem_paths = [tmp_path / "vocals.wav", tmp_path / "bass.wav"]
     separated, pitch_tracked = [], []
-    monkeypatch.setattr(analyze, "separate", lambda audio_path, model_name: separated.append(model_name) or stem_paths)
+    monkeypatch.setattr(analyze, "separate", lambda audio_path, model_name, out_dir: separated.append(model_name) or stem_paths)
     monkeypatch.setattr(analyze, "transcribe", lambda path: [(0.0, 0.5, 60 if path.stem == "vocals" else 36, 0.8)])
     monkeypatch.setattr(analyze, "estimate_beats", lambda path: (np.arange(0.0, 4.0), np.array([0.0])))
     monkeypatch.setattr(analyze, "track_vocal_pitch", lambda path: pitch_tracked.append(path) or pitch_track([(0.5, 62)]))

@@ -72,7 +72,9 @@ def main() -> None:
                     continue
                 try:
                     info = downloader.process_ie_result(entry, download=True)
-                    wav_path = decode(Path(downloader.prepare_filename(info)))
+                    candidate_dir = work_dir / entry["id"]
+                    candidate_dir.mkdir()
+                    wav_path = decode(Path(downloader.prepare_filename(info)), candidate_dir)
                     pairs, quality = align.align(wav_path, midi_path, work_dir)
                 except Exception as error:  # noqa: BLE001 - one unavailable or unreadable video must not stop the batch
                     print(f"  {row['song_id']} {entry.get('id')}: {type(error).__name__}: {error}")

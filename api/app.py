@@ -7,15 +7,18 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from api import auth, db
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+TOO_LARGE_MESSAGE = f"Files can be at most {MAX_UPLOAD_BYTES // 1024 // 1024} MB."
 UPLOAD_CHUNK_BYTES = 1024 * 1024
-RESULT_SUFFIXES = {"midi": ".mid", "musicxml": ".musicxml", "pdf": ".pdf"}
+FORM_OVERHEAD_BYTES = 64 * 1024  # room for the other form fields around an upload of the largest size
 MAX_TITLE_LENGTH = 200  # same as MAX_TITLE_LENGTH in web/src/uploads.ts
 
 
@@ -27,6 +30,28 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="ensheetify", lifespan=lifespan)
 router = APIRouter(prefix="/api")
+
+
+class UploadRoute(APIRoute):
+    """Checks the login and the size before the body is read: FastAPI stores a whole upload before it runs a route's
+    dependencies."""
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def check_then_handle(request: Request) -> Response:
+            await run_in_threadpool(auth.current_user, request.cookies.get(auth.COOKIE_NAME))
+            content_length = request.headers.get("content-length", "")
+            if not content_length.isdecimal():
+                raise HTTPException(status_code=411, detail="The upload's size is missing.")
+            if int(content_length) > MAX_UPLOAD_BYTES + FORM_OVERHEAD_BYTES:
+                raise HTTPException(status_code=413, detail=TOO_LARGE_MESSAGE)
+            return await handle(request)
+
+        return check_then_handle
+
+
+upload_router = APIRouter(prefix="/api", route_class=UploadRoute)
 CurrentUser = Annotated[dict, Depends(auth.current_user)]
 
 
@@ -50,7 +75,7 @@ def _clean_title(title: str) -> str:
     if not title:
         raise HTTPException(status_code=400, detail="Enter a name for this song.")
     if len(title) > MAX_TITLE_LENGTH:
-        raise HTTPException(status_code=400, detail=f"Names can be at most {MAX_TITLE_LENGTH} characters.")
+        return title[: MAX_TITLE_LENGTH - 3].rstrip() + "..."
     return title
 
 
@@ -105,20 +130,20 @@ def is_youtube_url(value: str) -> bool:
 
 def _save_upload(file: UploadFile, job_folder: Path) -> None:
     suffix = Path(file.filename or "").suffix.lower()
-    if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix):
-        suffix = ""  # never let the client's filename shape the path; ffmpeg sniffs the format anyway
+    if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix) or suffix in db.RESULT_SUFFIXES.values():
+        suffix = ""  # never let the client's filename shape the path or pass for a result; ffmpeg sniffs the format anyway
     bytes_written = 0
     with open(job_folder / f"source{suffix}", "wb") as target:
         while chunk := file.file.read(UPLOAD_CHUNK_BYTES):
             bytes_written += len(chunk)
             if bytes_written > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail=f"Files can be at most {MAX_UPLOAD_BYTES // 1024 // 1024} MB.")
+                raise HTTPException(status_code=413, detail=TOO_LARGE_MESSAGE)
             target.write(chunk)
     if bytes_written == 0:
         raise HTTPException(status_code=400, detail="That file is empty.")
 
 
-@router.post("/jobs", status_code=201)
+@upload_router.post("/jobs", status_code=201)
 def create_job(
     user: CurrentUser,
     level: Annotated[int, Form()],  # difficulty, 1 (easiest) to 5
@@ -146,7 +171,7 @@ def create_job(
         except BaseException:
             shutil.rmtree(job_folder, ignore_errors=True)
             raise
-        title, source_kind = title or Path(file.filename or "").stem or "Untitled", "file"
+        title, source_kind = title or _clean_title(Path(file.filename or "").stem or "Untitled"), "file"
     else:
         # the url stands in as the title until the worker learns the video's real title
         title, source_kind = title or url, "youtube"
@@ -172,37 +197,46 @@ def get_job(job_id: str, user: CurrentUser) -> dict:
 
 @router.patch("/jobs/{job_id}")
 def rename_job(job_id: str, body: NewTitle, user: CurrentUser) -> dict:
-    _own_job_or_404(job_id, user)
-    db.update_job(job_id, title=_clean_title(body.title))
+    title = _clean_title(body.title)
+    if _own_job_or_404(job_id, user)["status"] != "ready":
+        db.update_job(job_id, title=title)  # the worker prints the title the job has when it finishes
+    if _own_job_or_404(job_id, user)["status"] == "ready":  # it may have finished just before the update
+        from ensheet import render
+
+        render.retitle(db.job_dir(job_id), "source", title)
+        db.update_job(job_id, title=title)
     return _own_job_or_404(job_id, user)
 
 
 @router.delete("/jobs/{job_id}", status_code=204)
 def delete_job(job_id: str, user: CurrentUser) -> None:
     # the pipeline recreates its output folder, so a running job can't be removed from under it
-    if _own_job_or_404(job_id, user)["status"] == "arranging":
+    _own_job_or_404(job_id, user)
+    if not db.delete_job(job_id):
         raise HTTPException(status_code=409, detail="This song is being arranged. Delete it once it finishes.")
-    db.delete_job(job_id)
     shutil.rmtree(db.job_dir(job_id), ignore_errors=True)
 
 
 @router.post("/jobs/{job_id}/retry")
 def retry_job(job_id: str, user: CurrentUser) -> dict:
-    if _own_job_or_404(job_id, user)["status"] != "failed":
+    _own_job_or_404(job_id, user)
+    if not db.retry_job(job_id):
         raise HTTPException(status_code=409, detail="Only failed songs can be tried again.")
-    db.update_job(job_id, status="queued", error=None)
     return _own_job_or_404(job_id, user)
 
 
 @router.get("/jobs/{job_id}/files/{kind}")
 def download(job_id: str, kind: str, user: CurrentUser) -> FileResponse:
     job = _own_job_or_404(job_id, user)
-    suffix = RESULT_SUFFIXES.get(kind, "")
+    suffix = db.RESULT_SUFFIXES.get(kind, "")
     path = db.job_dir(job_id) / f"source{suffix}"
     if not suffix or job["status"] != "ready" or not path.is_file():
         raise HTTPException(status_code=404, detail="File not found.")
     # inline so the PDF can be embedded on the song page; <a download> still saves it with this name
-    return FileResponse(path, filename=f"{job['title']}{suffix}", content_disposition_type="inline")
+    # no-cache: renaming changes the files, and a browser would otherwise reuse the old ones
+    return FileResponse(path, filename=f"{job['title']}{suffix}", content_disposition_type="inline",
+                        headers={"Cache-Control": "no-cache"})
 
 
+app.include_router(upload_router)
 app.include_router(router)

@@ -4,7 +4,6 @@ instead, which leaks less accompaniment into them (melody F1 0.216 to 0.238 on 4
 6 to 9 times Demucs's CPU time."""
 import functools
 import subprocess
-import tempfile
 from pathlib import Path
 
 # same pitch starting this close in two stems is one note; the eval's window for counting a note start as found
@@ -24,14 +23,14 @@ VOCALS_MODEL = "vocals_mel_band_roformer.ckpt"
 VOCALS_MODEL_DIR = Path.home() / ".cache" / "audio-separator-models"
 
 
-def separate(audio_path: Path, model_name: str) -> list[Path]:
-    """Split the audio into Demucs stems and return a WAV per pitched stem (drums are left out).
+def separate(audio_path: Path, model_name: str, out_dir: Path) -> list[Path]:
+    """Split the audio into Demucs stems and return a WAV in out_dir per pitched stem (drums are left out).
 
     Beats are still tracked on the full mix: beat_this is trained on mixes and leans on the drums.
     """
     if model_name == "htdemucs_roformer":
-        stem_paths = separate(audio_path, "htdemucs")
-        _separate_vocals(audio_path).replace(next(path for path in stem_paths if path.stem == "vocals"))
+        stem_paths = separate(audio_path, "htdemucs", out_dir)
+        _separate_vocals(audio_path, out_dir).replace(next(path for path in stem_paths if path.stem == "vocals"))
         return stem_paths
 
     import soundfile
@@ -39,7 +38,7 @@ def separate(audio_path: Path, model_name: str) -> list[Path]:
     from demucs.apply import apply_model
 
     model = _separation_model(model_name)
-    stereo_path = Path(tempfile.mkdtemp()) / "stereo.wav"
+    stereo_path = out_dir / "stereo.wav"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-i", str(audio_path), "-ac", "2", "-ar", str(model.samplerate), str(stereo_path)],
         check=True,
@@ -60,13 +59,12 @@ def separate(audio_path: Path, model_name: str) -> list[Path]:
     return stem_paths
 
 
-def _separate_vocals(audio_path: Path) -> Path:
-    """Separate the vocals with MelBand RoFormer into a temporary WAV."""
-    output_dir = Path(tempfile.mkdtemp())
+def _separate_vocals(audio_path: Path, out_dir: Path) -> Path:
+    """Separate the vocals with MelBand RoFormer into a WAV in out_dir."""
     separator = _vocals_separator()
     # the loaded model keeps its own copy of the output folder, so both change (audio-separator does the same)
-    separator.output_dir = separator.model_instance.output_dir = str(output_dir)
-    return output_dir / separator.separate(str(audio_path))[0]
+    separator.output_dir = separator.model_instance.output_dir = str(out_dir)
+    return out_dir / separator.separate(str(audio_path))[0]
 
 
 @functools.cache

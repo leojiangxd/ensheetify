@@ -4,6 +4,8 @@ Notes come per stem, one instrument group that Demucs separated from the mix (vo
 "mix" list without separation. A pitch class is a note name regardless of octave (every C is pitch class 0, every
 C# 1, ... B 11), i.e. the MIDI pitch % 12.
 """
+from bisect import bisect_right
+
 import numpy as np
 
 from ensheet.separate import STEM_DUPLICATE_SECONDS, drop_stem_duplicates
@@ -72,23 +74,28 @@ def _fold_octaves(pitch: int, middle: float) -> int:
     return pitch
 
 
-def _beat_weights(notes, start: float, end: float) -> dict[int, float]:
-    """pitch -> amplitude x seconds sounding between start and end."""
-    weights = {}
+def _weights_per_beat(notes, beat_times: list[float]) -> list[dict[int, float]]:
+    """For each beat, pitch -> amplitude x seconds sounding in it."""
+    weights_per_beat = [{} for _ in beat_times[:-1]]
     for note_start, note_end, pitch, amplitude in notes:
-        overlap = min(note_end, end) - max(note_start, start)
-        if overlap > 0:
-            weights[pitch] = weights.get(pitch, 0.0) + amplitude * overlap
-    return weights
+        first_beat = max(bisect_right(beat_times, note_start) - 1, 0)
+        for beat in range(first_beat, len(weights_per_beat)):
+            if beat_times[beat] >= note_end:
+                break
+            overlap = min(note_end, beat_times[beat + 1]) - max(note_start, beat_times[beat])
+            if overlap > 0:
+                weights = weights_per_beat[beat]
+                weights[pitch] = weights.get(pitch, 0.0) + amplitude * overlap
+    return weights_per_beat
 
 
 def _left_hand(bass_notes, harmony_notes, beat_times: np.ndarray, bar_beats: int, pickup_beats: int):
     voicings = []
-    for start, end in zip(beat_times[:-1], beat_times[1:]):
+    beat_seconds = beat_times.tolist()
+    for harmony, bass in zip(_weights_per_beat(harmony_notes, beat_seconds), _weights_per_beat(bass_notes, beat_seconds)):
         chroma = np.zeros(12)  # how much each pitch class sounds in this beat: the beat's harmony, octaves folded
-        for pitch, weight in _beat_weights(harmony_notes, start, end).items():
+        for pitch, weight in harmony.items():
             chroma[pitch % 12] += weight
-        bass = _beat_weights(bass_notes, start, end)
         if bass:
             strongest = max(bass.values())
             bass_class = min(pitch for pitch, weight in bass.items() if weight >= BASS_LOUDNESS_SHARE * strongest) % 12

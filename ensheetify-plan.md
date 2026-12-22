@@ -49,11 +49,11 @@ Function names, not line numbers: line numbers go stale with every edit.
 
 ### Pipeline: `ensheet/pipeline.py`
 
-`run()` does: `decode` → `transcribe` → `merge_retriggers` → `estimate_beats` → `extend_beats_back` → `align_beats` → `quantize` → `apply_key` → `export`. The functions now live in one module per stage (`ingest.py`, `analyze.py`, `render.py`, see Open decision 4); `pipeline.py` keeps only `run`.
+`run()` does: `decode` → `transcribe` → `merge_retriggers` → `estimate_beats` → `fill_long_beat_gaps` → `extend_beats_back` → `align_beats` → `quantize` → `apply_key` → `export`. The functions now live in one module per stage (`ingest.py`, `analyze.py`, `render.py`, see Open decision 4); `pipeline.py` keeps only `run`.
 
 | Function | Module | Notes |
 |---|---|---|
-| `decode` | ingest | ffmpeg → mono 22.05 kHz WAV, 10-minute limit |
+| `decode` | ingest | ffmpeg → mono 22.05 kHz WAV in the run's temporary folder, 10-minute limit |
 | `estimate_beats` | analyze | beat_this (`final0`, `dbn=False`). **Downbeats discarded** |
 | `drop_double_beats` | analyze | Heuristic removal of extra beats |
 | `transcribe` | analyze | basic-pitch on the **full mix**, CPU/ONNX |
@@ -62,6 +62,7 @@ Function names, not line numbers: line numbers go stale with every edit.
 | `quantize` | render | Per-beat division via Viterbi (`_fit_divisions`, `_onset_cost`). **Hardcoded 4/4.** Hand split at MIDI 60 (`RIGHT_HAND_LOWEST_PITCH`). One voice per hand: chords are cut off at the next onset |
 | `apply_key` | render | Krumhansl-Schmuckler key detection plus respelling |
 | `export` / `write_tempo_map` | render | MusicXML, MIDI with a per-beat tempo map, PDF via Verovio → svglib |
+| `retitle` | render | Renaming a song: new title in the MusicXML, PDF engraved again from it |
 
 Hand-tuned quantizer constants: `TIMING_NOISE_BEATS=0.04`, `STRAY_NOTE_SHARE=0.25`, `DIVISION_CHANGE_COST=5.0`, the tuplet costs in `BEAT_DIVISIONS`, and `MAX_BEAT_OFFSET=0.12`.
 
