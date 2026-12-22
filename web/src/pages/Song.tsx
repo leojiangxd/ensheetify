@@ -75,8 +75,8 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
 }
 
 /**
- * The title with Rename, Change level and Delete beside it. Renaming swaps the heading for a field set in the same type and box,
- * and Save and Cancel take the buttons' place, so nothing on the page moves.
+ * The title, and under it the song's details with Rename, Change level and Delete at the end of their line. Renaming swaps the heading for a field set in the same type and box,
+ * and Save and Cancel take the buttons' place, so nothing on the page moves unless the title was cut short.
  */
 function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void }) {
   // The name being typed while renaming; null when not renaming.
@@ -190,18 +190,19 @@ function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void
           aria-describedby={error ? 'song-title-error' : undefined}
           autoFocus
         />
+        {meta}
         <div className="song-actions">
           <button type="submit" className="quiet compact song-action-lead" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
           <button type="button" className="quiet compact" onClick={stopRenaming}>Cancel</button>
         </div>
-        {meta}
         {error && <p className="error song-head-error" id="song-title-error" role="alert">{error}</p>}
       </form>
     )
   }
   return (
     <div className="song-head">
-      <h1 className="song-title">{displayName(upload)}</h1>
+      <h1 className="song-title" title={displayName(upload)}><span className="song-title-text">{displayName(upload)}</span></h1>
+      {meta}
       <div className="song-actions">
         <button ref={renameButton} type="button" className="quiet compact song-action-lead" onClick={() => setDraft(displayName(upload))}>
           Rename
@@ -217,7 +218,6 @@ function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void
           </button>
         )}
       </div>
-      {meta}
       {newLevel !== null && (
         <ConfirmDialog
           message={`Arrange "${displayName(upload)}" at another level?`}

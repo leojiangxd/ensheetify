@@ -15,6 +15,8 @@ html {
   scrollbar-color: var(--rule-strong) var(--paper);
   accent-color: var(--ink);
   caret-color: var(--ink);
+  /* underlines run on under g and y; thickening on hover would otherwise open gaps around them */
+  text-decoration-skip-ink: none;
 }
 
 body {
