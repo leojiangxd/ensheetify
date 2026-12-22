@@ -35,7 +35,7 @@
   --on-ink-soft: #b7bdcf;
   --error: #a3262a;
 
-  --serif: 'Literata', Georgia, serif;
+  --serif: 'Literata', 'Noto Serif SC', 'Noto Serif KR', Georgia, serif;
   --sans: 'Schibsted Grotesk', system-ui, sans-serif;
   --music: 'Noto Music', 'Segoe UI Symbol', 'Apple Symbols', serif;
 
