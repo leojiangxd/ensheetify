@@ -15,27 +15,21 @@
   outline: none;
 }
 
-/* slow enough to see the button empty as the form opens and fill as it closes, in step with the chevron */
-.songs-head > button {
-  transition-duration: var(--duration-slow);
-  transition-timing-function: var(--ease-move);
-}
-
 .chevron {
-  transition: rotate var(--duration-slow) var(--ease-move);
+  transition: rotate var(--duration) var(--ease-out);
 }
 
 [aria-expanded='true'] > .chevron {
   rotate: 180deg;
 }
 
-/* The row grows from nothing to the form's height, in step with the button. Hidden while closed, so Tab skips the form. */
+/* The list moves aside first, then the form fades into the space. Hidden while closed, so Tab skips the form. */
 .new-song {
   display: grid;
   grid-template-rows: 0fr;
   grid-template-columns: minmax(0, 1fr);
   visibility: hidden;
-  transition: var(--duration-slow) var(--ease-move);
+  transition: var(--duration) var(--ease-out);
   transition-property: grid-template-rows, margin-bottom, visibility;
 }
 
@@ -43,7 +37,14 @@
 .new-song > div {
   min-height: 0;
   clip-path: inset(0 calc(-1 * var(--space-7)));
-  transition: clip-path var(--duration-slow) var(--ease-move);
+  transition: clip-path var(--duration) var(--ease-out);
+}
+
+.new-song .submit {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--space-2));
+  transition: var(--duration-fast) var(--ease-out);
+  transition-property: opacity, translate;
 }
 
 .new-song.is-open {
@@ -54,6 +55,14 @@
 
 .new-song.is-open > div {
   clip-path: inset(calc(-1 * var(--space-2)) calc(-1 * var(--space-7)) calc(-1 * var(--space-7)));
+}
+
+.new-song.is-open .submit {
+  opacity: 1;
+  translate: 0 0;
+  /* by now the list is most of the way down, so the form never shows cut in half */
+  transition-duration: var(--duration);
+  transition-delay: 80ms;
 }
 
 .songs > .notice {

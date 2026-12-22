@@ -69,7 +69,7 @@ Spacing that must grow with its text, such as a status dot's gap, uses `em`.
 |---|---|
 | `--duration-fast` 150ms | Hover, press and focus |
 | `--duration` 250ms | Something appears or moves |
-| `--duration-slow` 400ms | The Arrange a new song button and the form it opens; a played note fading |
+| `--duration-slow` 400ms | A played note fading |
 | `--ease-out` | The default |
 | `--ease-move` | Something that slides or turns from one place to another |
 
