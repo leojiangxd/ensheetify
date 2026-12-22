@@ -29,8 +29,31 @@
   rotate: 180deg;
 }
 
+/* The row grows from nothing to the form's height, in step with the button. Hidden while closed, so Tab skips the form. */
 .new-song {
-  margin-bottom: var(--space-7);
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  visibility: hidden;
+  transition: var(--duration-slow) var(--ease-move);
+  transition-property: grid-template-rows, margin-bottom, visibility;
+}
+
+/* clip-path rather than overflow: hidden, which would cut off the sheet's shadow; the negative insets leave room for it */
+.new-song > div {
+  min-height: 0;
+  clip-path: inset(0 calc(-1 * var(--space-7)));
+  transition: clip-path var(--duration-slow) var(--ease-move);
+}
+
+.new-song.is-open {
+  grid-template-rows: 1fr;
+  margin-bottom: var(--space-6);
+  visibility: visible;
+}
+
+.new-song.is-open > div {
+  clip-path: inset(calc(-1 * var(--space-2)) calc(-1 * var(--space-7)) calc(-1 * var(--space-7)));
 }
 
 .songs > .notice {

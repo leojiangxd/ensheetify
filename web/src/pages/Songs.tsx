@@ -120,8 +120,10 @@ export function Songs() {
         </div>
         <StatusAnnouncer uploads={uploads ?? []} />
 
-        <section id={formId} className="new-song" aria-labelledby={toggleId} hidden={!showForm}>
-          <SubmitForm level={level} onLevelChange={setLevel} />
+        <section id={formId} className={showForm ? 'new-song is-open' : 'new-song'} aria-labelledby={toggleId}>
+          <div>
+            <SubmitForm level={level} onLevelChange={setLevel} />
+          </div>
         </section>
 
         {actionError && <p className="notice danger" role="alert">{actionError}</p>}
