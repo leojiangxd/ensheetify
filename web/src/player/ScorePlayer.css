@@ -47,6 +47,7 @@
 
 .total {
   grid-area: total;
+  text-align: right;
 }
 
 /* spans a row of its own, which exists only while there is an error */
@@ -200,6 +201,8 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'play seek seek' 'play elapsed total';
     row-gap: 0;
+    /* the two lines beside the Play button are 6px taller than it; this keeps its gap to the sheet even */
+    padding-block: calc(var(--inset) - 3px);
   }
 
   .play-button {
@@ -219,10 +222,6 @@
 
   .elapsed {
     text-align: left;
-  }
-
-  .total {
-    text-align: right;
   }
 
   .score-pdf {

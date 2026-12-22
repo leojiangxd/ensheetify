@@ -127,14 +127,14 @@
 
 .waiting-panel {
   display: grid;
-  grid-template-columns: minmax(0, 20rem) minmax(0, 26rem);
+  grid-template-columns: minmax(0, 20rem) auto;
   justify-content: center;
   align-items: center;
   gap: var(--space-4) var(--space-7);
 }
 
 .waiting-panel p {
-  max-width: 30ch;
+  max-width: 27ch;
   font-family: var(--serif);
   font-size: var(--step-1);
   line-height: var(--leading-snug);

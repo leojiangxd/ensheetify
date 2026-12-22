@@ -21,6 +21,8 @@
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  /* the tabs are taller than their text; without this the sheet looks deeper at the top than at its sides */
+  margin-top: calc(-1 * var(--space-3));
   border-bottom: var(--border);
 }
 

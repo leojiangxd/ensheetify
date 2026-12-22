@@ -136,6 +136,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* the buttons are taller than their text, which would deepen the row's bottom padding */
+  .row-actions {
+    margin-bottom: calc(-1 * var(--space-2));
+  }
+
   .row-actions > .quiet:first-child {
     margin-left: calc(-1 * var(--space-2));
   }
