@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Link, useNavigate, useParams } from 'react-router'
 import { request, usePolled } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DownloadIcon } from '../components/DownloadIcon'
 import { GrandStaff } from '../components/GrandStaff'
 import { Header } from '../components/Header'
 import { LevelPicker } from '../components/LevelPicker'
@@ -43,9 +44,9 @@ function FailedPanel({ upload, onRetried }: { upload: Upload; onRetried: () => v
   }
 
   return (
-    <div className="notice danger failed-panel">
-      <p>Arranging this song failed. {upload.error}</p>
-      <button type="button" className="secondary" onClick={retry} disabled={busy}>Try again</button>
+    <div className="notice failed-panel">
+      <p>{upload.error ?? 'Arranging this song failed.'}</p>
+      <button type="button" className="primary" onClick={retry} disabled={busy}>Try again</button>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   )
@@ -66,9 +67,9 @@ function SongBody({ upload, onRetried }: { upload: Upload; onRetried: () => void
   return (
     <>
       <div className="downloads" role="group" aria-label="Download">
-        <a href={fileUrl(upload, 'pdf')} download className="secondary">PDF</a>
-        <a href={fileUrl(upload, 'midi')} download className="secondary">MIDI</a>
-        <a href={fileUrl(upload, 'musicxml')} download className="secondary">MusicXML</a>
+        <a href={fileUrl(upload, 'pdf')} download className="secondary compact"><DownloadIcon />PDF</a>
+        <a href={fileUrl(upload, 'midi')} download className="secondary compact"><DownloadIcon />MIDI</a>
+        <a href={fileUrl(upload, 'musicxml')} download className="secondary compact"><DownloadIcon />MusicXML</a>
       </div>
       <ScorePlayer
         key={upload.level}
@@ -176,7 +177,7 @@ function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void
     <dl className="song-meta">
       <div><dt>Level</dt><dd>{upload.level} {LEVELS[upload.level - 1].name}</dd></div>
       <div><dt>Uploaded</dt><dd><time dateTime={upload.created_at}>{formatDate(new Date(upload.created_at))}</time></dd></div>
-      <div><dt>Status</dt><dd><StatusBadge status={upload.status} /></dd></div>
+      {upload.status !== 'ready' && <div><dt>Status</dt><dd><StatusBadge status={upload.status} /></dd></div>}
       {upload.source_url && <div><dt>Source</dt><dd><NewTabLink href={upload.source_url}>YouTube</NewTabLink></dd></div>}
     </dl>
   )
@@ -211,7 +212,7 @@ function SongHead({ upload, onChanged }: { upload: Upload; onChanged: () => void
       <h1 className="song-title" title={displayName(upload)}><span className="song-title-text">{displayName(upload)}</span></h1>
       {meta}
       <div className="song-actions">
-        <button ref={renameButton} type="button" className="quiet compact song-action-lead" onClick={() => setDraft(displayName(upload))}>
+        <button ref={renameButton} type="button" className="quiet compact" onClick={() => setDraft(displayName(upload))}>
           Rename
         </button>
         {upload.status !== 'arranging' && (

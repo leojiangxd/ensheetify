@@ -87,7 +87,7 @@
   margin-block: calc(-1 * var(--space-2));
 }
 
-/* Rename and Save lead the pair in ink, as the row actions do on My songs; Cancel and Delete stay quiet grey. */
+/* Save leads while renaming; the other actions stay quiet grey. */
 .song-action-lead {
   color: var(--ink);
   font-weight: 600;
@@ -160,6 +160,10 @@
   justify-content: space-between;
   align-items: center;
   gap: var(--space-4);
+}
+
+.notice.failed-panel {
+  color: var(--ink);
 }
 
 .failed-panel .error {
