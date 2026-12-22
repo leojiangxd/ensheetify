@@ -17,6 +17,8 @@
   font-size: var(--step-0);
   font-weight: 600;
   line-height: var(--leading-snug);
+  /* a level or percentage in the label changes without resizing the button */
+  font-variant-numeric: tabular-nums;
   text-align: center;
   text-decoration-line: none;
   white-space: nowrap;

@@ -24,7 +24,8 @@
 }
 
 .level-example .example-play {
-  min-width: 10rem;
+  /* fits "Play level 5", so the button keeps its width when it says Pause */
+  min-width: 10.5rem;
   border-color: var(--color-accent-inverse);
   background: var(--color-accent-inverse);
   color: var(--color-text);

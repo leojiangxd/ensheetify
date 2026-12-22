@@ -91,7 +91,6 @@
 .submit-button {
   position: relative;
   overflow: hidden;
-  font-variant-numeric: tabular-nums;
 }
 
 .submit-button::after {

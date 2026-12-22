@@ -39,6 +39,8 @@ Headings, song names and dialog questions use `--serif`; everything else uses `-
 | `--step-3` 36px | 600 | tight | Page titles |
 | `--step-display` 44-80px | 600 | tight | The landing title only |
 
+Digits that change in place, such as a time, use `font-variant-numeric: tabular-nums`; buttons already have it.
+
 Line heights are `--leading-tight` (1.1), `--leading-snug` (1.3) and `--leading-body` (1.5).
 
 ## Spacing
